@@ -61,7 +61,7 @@ try {
   // A flat atlas removes fine grain so we can measure the actual block shapes.
   layer.material.uniforms.tOcclusion = { value: gradient };
   layer.material.uniforms.tBrush = { value: flatBrush };
-  painter.setLayerOptions('occlusion', { pattern: 'blocks', opacity: 1, spill: 0, blockSize: 32, strokeBlend: 0, textureStrength: 1 });
+  painter.setLayerOptions('occlusion', { opacity: 1, spill: 0, blockSize: 32, strokeBlend: 0, textureStrength: 1 });
   painter.render(scene, camera);
   const first = read(layer.target);
   const base = read(painter.paint);

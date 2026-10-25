@@ -456,12 +456,8 @@ function createWorld() {
   const layerSelect = document.querySelector('#lighting-layer');
   const layerEnabled = document.querySelector('#layer-enabled');
   const layerTint = document.querySelector('#layer-tint');
-  const shadowPattern = document.querySelector('#shadow-pattern');
   function updateLayerControls() {
     const settings = painter.getLayer(layerSelect.value).settings;
-    const strokeSize = document.querySelector('#shadow-block-size');
-    strokeSize.dataset.layerOption = settings.pattern === 'brush' ? 'strokeLength' : 'blockSize';
-    strokeSize.max = settings.pattern === 'brush' ? '300' : '96';
     document.querySelectorAll('[data-layer-option], [data-highlight-option]').forEach(input => {
       const option = input.dataset.layerOption ?? input.dataset.highlightOption;
       input.value = settings[option]
@@ -470,9 +466,6 @@ function createWorld() {
     });
     layerEnabled.checked = settings.enabled;
     layerTint.value = settings.tint;
-    shadowPattern.value = settings.pattern ?? 'blocks';
-    document.querySelector('#shadow-pattern-row').hidden = layerSelect.value === 'highlight';
-    document.querySelector('#shadow-size-label').textContent = settings.pattern === 'brush' ? 'Stroke length' : 'Shadow block size';
     ['width', 'reflection', 'matte', 'bounce'].forEach(key => {
       document.querySelector(`#highlight-${key}-row`).hidden = layerSelect.value !== 'highlight';
     });
@@ -481,17 +474,11 @@ function createWorld() {
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-spread-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#block-size-row').hidden = layerSelect.value === 'highlight';
-    document.querySelector('#stroke-density-row').hidden = layerSelect.value === 'highlight' || settings.pattern !== 'brush';
-    document.querySelector('#stroke-blend-row').hidden = layerSelect.value === 'highlight' || settings.pattern !== 'blocks';
+    document.querySelector('#stroke-blend-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#shadow-edge-width-row').hidden = layerSelect.value !== 'castShadow';
     document.querySelector('#shadow-edge-strength-row').hidden = layerSelect.value !== 'castShadow';
   }
   layerSelect.addEventListener('change', updateLayerControls);
-  shadowPattern.addEventListener('change', () => {
-    painter.setLayerOptions(layerSelect.value, { pattern: shadowPattern.value });
-    updateLayerControls();
-    requestRender();
-  });
   document.querySelector('#layer-preview').addEventListener('change', event => {
     painter.setLayerView(event.target.value);
     document.querySelector('#app').classList.toggle('layer-isolated', painter.enabled
