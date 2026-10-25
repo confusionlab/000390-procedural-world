@@ -110,6 +110,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uOpacity;
   uniform float uSeed;
   uniform float uBlockSize;
+  uniform float uStrokeLength;
   uniform float uStrokeBlend;
   uniform int uPattern;
   uniform float uTextureStrength;
@@ -315,7 +316,7 @@ export const lightingLayerFragment = /* glsl */ `
     float underAlpha = localCoverage * surface * uOpacity;
     if (underAlpha <= 0.00001) return vec4(0.0);
     vec4 coat = vec4(pigment * uTint * underAlpha, underAlpha);
-    float spacing = max(8.0, uBlockSize * 0.4);
+    float spacing = max(8.0, uStrokeLength * 0.4);
     vec2 grid = floor(p / spacing);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       float row = grid.y + float(y);
@@ -325,12 +326,12 @@ export const lightingLayerFragment = /* glsl */ `
       vec2 site = (id + vec2(0.5 + stagger, 0.5) + jitter * 0.3) * spacing;
       vec2 delta = p - site;
       float random = hash(id + uSeed + 157.0);
-      float strokeLength = max(20.0, uBlockSize * (0.8 + random * 0.5));
-      float strokeWidth = max(6.0, uBlockSize * 0.20 * uBrushSize * (0.85 + hash(id + 83.0) * 0.3));
+      float strokeLength = max(20.0, uStrokeLength * (0.8 + random * 0.5));
+      float strokeWidth = max(6.0, uStrokeLength * 0.20 * uBrushSize * (0.85 + hash(id + 83.0) * 0.3));
       // The stamp's painted body occupies only the middle 65% of its canvas.
       // This rejection also bounds the work to the nine relevant neighbors.
       if (length(delta) < max(strokeLength, strokeWidth) * 0.48) {
-        vec3 frame = contourFrame(site, receiverUv, max(6.0, uBlockSize * 0.22));
+        vec3 frame = contourFrame(site, receiverUv, max(6.0, uStrokeLength * 0.22));
         float angle = length(frame.xy) > 0.025 ? atan(frame.y, frame.x) : 0.08;
         angle += (hash(id + 119.0) - 0.5) * 0.14;
         vec2 across = vec2(cos(angle), sin(angle));

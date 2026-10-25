@@ -459,6 +459,9 @@ function createWorld() {
   const shadowPattern = document.querySelector('#shadow-pattern');
   function updateLayerControls() {
     const settings = painter.getLayer(layerSelect.value).settings;
+    const strokeSize = document.querySelector('#shadow-block-size');
+    strokeSize.dataset.layerOption = settings.pattern === 'brush' ? 'strokeLength' : 'blockSize';
+    strokeSize.max = settings.pattern === 'brush' ? '300' : '96';
     document.querySelectorAll('[data-layer-option], [data-highlight-option]').forEach(input => {
       const option = input.dataset.layerOption ?? input.dataset.highlightOption;
       input.value = settings[option]

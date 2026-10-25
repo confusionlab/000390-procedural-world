@@ -16,7 +16,7 @@ const difference = (a,b) => {let changed=0;for(let i=3;i<a.length;i+=4)if(Math.a
 try {
   const layer = painter.getLayer('occlusion');
   layer.material.uniforms.tOcclusion.value = field;
-  painter.setLayerOptions('occlusion', { pattern: 'brush', opacity: 0.7, spill: 0, blockSize: 48, brushSize: 1.6, textureStrength: 2 });
+  painter.setLayerOptions('occlusion', { pattern: 'brush', opacity: 0.7, spill: 0, blockSize: 48, strokeLength: 48, brushSize: 1.6, textureStrength: 2 });
   painter.render(scene, camera); const brush = read(layer.target), base = read(painter.paint), ao = read(painter.lighting.occlusion);
   const others = ['castShadow','tonalShadow','highlight'].map(n => read(painter.getLayer(n).target));
   let across=0, along=0;
