@@ -66,7 +66,7 @@ export const pigmentFragment = /* glsl */ `
 
     float field = brushField(p, family, 0.0);
     float light = clamp((illumination - 0.38) / 1.75, 0.0, 1.0);
-    float band = floor(light * (uSteps - 1.0) + 0.5 + (field - 0.5) * 0.13);
+    float band = floor(light * (uSteps - 1.0) + 0.5 + (field - 0.5) * 0.04);
     band = clamp(band, 0.0, uSteps - 1.0);
     float value = band / (uSteps - 1.0);
 
@@ -74,11 +74,10 @@ export const pigmentFragment = /* glsl */ `
     vec3 warmLight = pigment * vec3(1.15, 1.10, 0.98) + vec3(0.035, 0.018, 0.0);
     vec3 paint = mix(cool, warmLight, value);
 
-    // Broad marks with a little dry bristle grain, not per-pixel white noise.
+    // Quiet, broad pigment variation. No second high-frequency grain coat.
     float marks = brushField(p, family, band);
-    float fine = brushField(p * 2.7, family, band + 3.0);
-    paint *= 1.0 + (marks - 0.5) * 0.34 + (fine - 0.5) * 0.055;
-    paint += (marks - 0.5) * vec3(0.025, 0.018, -0.007);
+    paint *= 1.0 + (marks - 0.5) * 0.14;
+    paint += (marks - 0.5) * vec3(0.012, 0.008, -0.003);
 
     if (albedo.a < 0.5) {
       // Keep the studio paper quiet under the lower indoor-light exposure;
@@ -191,7 +190,7 @@ export const lightingLayerFragment = /* glsl */ `
     }
     #if LAYER_KIND == 3
       float batches = floor(clamp(strongest + (marks - 0.5) * 0.1, 0.0, 1.0) * 3.0 + 0.5) / 3.0;
-      float alpha = clamp(batches * uOpacity * (0.6 + marks * 0.5), 0.0, 1.0);
+      float alpha = clamp(batches * uOpacity * (0.96 + marks * 0.08), 0.0, 1.0);
       vec3 ink = min(mix(pigment, uTint, 0.3) + vec3(0.035, 0.02, 0.005), vec3(1.0));
     #else
       vec2 grid = floor(p / uBlockSize);
@@ -211,7 +210,7 @@ export const lightingLayerFragment = /* glsl */ `
           if (distance2 < nearest) { nearest = distance2; id = candidateId; site = candidate; }
         }
         float random = hash(id + uSeed + 157.0);
-        float angle = (random - 0.5) * 1.4;
+        float angle = -0.16 + (random - 0.5) * 0.22;
         mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
         vec2 strokeUv = rotation * (p - site) + phase + id * vec2(71.0, 103.0);
         float grain = brushField(strokeUv, float(LAYER_KIND), random * 3.0);
@@ -222,9 +221,11 @@ export const lightingLayerFragment = /* glsl */ `
       }
 
       vec4 painted = vec4(0.0);
+      float paintWeight = 0.0;
       if (uStrokeBlend > 0.0 && surface > 0.0) {
-        // Global grid order is the paint order, so crossing a cell boundary
-        // never swaps which translucent impression sits on top of another.
+        // Blend the pigment carried by overlapping loaded brushes. Normalize
+        // their shared coverage so a flat shadow stays one calm color mass,
+        // instead of becoming darker at every arbitrary stamp intersection.
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
           vec2 id = grid + vec2(float(x), float(y));
           vec2 site = blockSite(id);
@@ -232,7 +233,7 @@ export const lightingLayerFragment = /* glsl */ `
           float envelope = 1.0 - smoothstep(0.82, 1.05, length(delta) / uBlockSize);
           if (envelope > 0.0) {
             float random = hash(id + uSeed + 157.0);
-            float angle = (random - 0.5) * 1.4;
+            float angle = -0.16 + (random - 0.5) * 0.22;
             mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
             vec2 local = rotation * delta;
             vec2 halfSize = uBlockSize * vec2(0.86 + random * 0.12, 1.16 + hash(id + 83.0) * 0.1);
@@ -240,17 +241,23 @@ export const lightingLayerFragment = /* glsl */ `
             if (hash(id + uSeed + 93.0) > 0.5) stampUv.x = 1.0 - stampUv.x;
             float impression = texture2D(tStrokeStamp, stampUv).a * envelope;
             if (impression > 0.01) {
-              float block = blockCoverage(site, receiverUv, strongest);
-              float grain = brushField(local + phase + id * vec2(71.0, 103.0), float(LAYER_KIND), random * 3.0);
-              float dabAlpha = clamp(block * surface * uOpacity * impression * 0.75
-                * (0.7 + grain * 0.4) * (0.85 + random * 0.15), 0.0, 1.0);
-              vec3 dabInk = pigment * uTint * (0.95 + random * 0.1);
-              painted.rgb = dabInk * dabAlpha + painted.rgb * (1.0 - dabAlpha);
-              painted.a = dabAlpha + painted.a * (1.0 - dabAlpha);
+              // Keep the measured light shape dominant; stroke samples only
+              // articulate its edge, rather than stamping patches over it.
+              float block = mix(strongest, blockCoverage(site, receiverUv, strongest), 0.45);
+              float dabAlpha = clamp(block * surface * uOpacity, 0.0, 1.0);
+              vec3 dabInk = pigment * uTint * (0.99 + random * 0.02);
+              painted += vec4(dabInk * dabAlpha, dabAlpha) * impression;
+              paintWeight += impression;
             }
           }
         }
       }
+      if (paintWeight > 0.0) painted /= paintWeight;
+      // A quiet underpainting fills the occasional gap between impressions.
+      // Leave the stroke modulation at their shared edges, not bright pinholes.
+      float underAlpha = strongest * surface * uOpacity;
+      vec4 underpaint = vec4(pigment * uTint * underAlpha, underAlpha);
+      painted = mix(underpaint, painted, smoothstep(0.05, 0.35, paintWeight));
       vec4 result = mix(vec4(hardInk * hardAlpha, hardAlpha), painted, uStrokeBlend);
       float alpha = result.a;
       // Keep pigment in fully transparent texels too, so upsampling an

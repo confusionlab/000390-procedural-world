@@ -1,7 +1,7 @@
 import { CanvasTexture, LinearFilter, NoColorSpace, RepeatWrapping } from 'three';
 
 // Generated once. This is a screen-space brush field, never a mesh/UV texture.
-// The four channels contain independently seeded, overlapping dry-brush marks.
+// The four channels contain independently seeded, broad paint shapes with quiet interiors.
 export function createBrushAtlas() {
   const size = 1024;
   const atlas = document.createElement('canvas');
@@ -22,13 +22,13 @@ export function createBrushAtlas() {
     brush.fillRect(0, 0, size, size);
     const angles = [-0.24, 0.36, 1.15, -0.7];
 
-    for (let stroke = 0; stroke < 5600; stroke++) {
+    for (let stroke = 0; stroke < 700; stroke++) {
       const x = random() * size;
       const y = random() * size;
-      const width = 3 + random() * (channel === 1 ? 11 : 6);
-      const length = 14 + random() * (channel === 1 ? 48 : 30);
-      const angle = angles[channel] + (random() - 0.5) * 0.55;
-      const value = Math.floor(45 + random() * 165);
+      const width = 20 + random() * (channel === 1 ? 38 : 24);
+      const length = 70 + random() * (channel === 1 ? 110 : 80);
+      const angle = angles[channel] + (random() - 0.5) * 0.2;
+      const value = Math.floor(85 + random() * 85);
       const color = `rgb(${value} ${value} ${value})`;
 
       // Wrap the dabs at the atlas edges so the screen field tiles seamlessly.
@@ -37,7 +37,7 @@ export function createBrushAtlas() {
         brush.save();
         brush.translate(x + dx, y + dy);
         brush.rotate(angle);
-        brush.globalAlpha = 0.35 + (stroke % 5) * 0.1;
+        brush.globalAlpha = 0.45 + (stroke % 3) * 0.08;
         brush.fillStyle = color;
         brush.beginPath();
         brush.moveTo(-width * 0.5, -length * 0.42);
@@ -48,15 +48,6 @@ export function createBrushAtlas() {
         brush.lineTo(-width * 0.52, length * 0.25);
         brush.closePath();
         brush.fill();
-        brush.globalAlpha = 0.13;
-        brush.strokeStyle = value > 128 ? '#fff' : '#161616';
-        brush.lineWidth = 0.55;
-        for (let bristle = -1; bristle <= 1; bristle++) {
-          brush.beginPath();
-          brush.moveTo(bristle * width * 0.22, -length * 0.45);
-          brush.lineTo(bristle * width * 0.24 + 0.5, length * 0.42);
-          brush.stroke();
-        }
         brush.restore();
       }
     }
@@ -75,61 +66,54 @@ export function createBrushAtlas() {
   return texture;
 }
 
-// A flat-brush impression with a real alpha footprint. This is stamped in
-// screen space, so its bristles and uneven ends cross the former cell edges.
+// One loaded flat brush: a continuous paint body with a few broken edge hairs.
+// Fine holes across the body made the previous treatment read as dust.
 export function createStrokeStamp() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  let seed = 7919;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
+  const outline = (inset) => {
+    ctx.beginPath();
+    ctx.moveTo(37 + inset, 103 + inset);
+    ctx.lineTo(72, 91 + inset);
+    ctx.lineTo(109, 97 + inset);
+    ctx.lineTo(152, 86 + inset);
+    ctx.lineTo(186, 95 + inset);
+    ctx.lineTo(220 - inset, 101 + inset);
+    ctx.bezierCurveTo(226 - inset, 210, 216 - inset, 326, 218 - inset, 420 - inset);
+    ctx.lineTo(178, 432 - inset);
+    ctx.lineTo(141, 425 - inset);
+    ctx.lineTo(103, 435 - inset);
+    ctx.lineTo(67, 428 - inset);
+    ctx.lineTo(35 + inset, 419 - inset);
+    ctx.bezierCurveTo(30 + inset, 310, 40 + inset, 208, 37 + inset, 103 + inset);
+    ctx.closePath();
   };
-  for (let coat = 0; coat < 3; coat++) {
-    for (let bristle = 0; bristle < 150; bristle++) {
-      const x = 24 + random() * 208;
-      const edge = Math.pow(Math.sin((x - 24) / 208 * Math.PI), 0.55);
-      const start = 46 + random() * 62;
-      const end = 407 + random() * 58;
-      const width = 1.2 + random() * 3.2;
-      const bend = (random() - 0.5) * 10;
-      ctx.strokeStyle = `rgba(255,255,255,${(0.10 + random() * 0.16) * edge})`;
-      ctx.lineWidth = width;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x + bend, start);
-      ctx.bezierCurveTo(x - bend, 190, x + bend * 0.6, 320, x + bend * 0.3, end);
-      ctx.stroke();
-    }
+  // Only the perimeter feathers. The center stays a single opaque color mass.
+  for (const [inset, alpha] of [[-6, 0.07], [-3, 0.12], [0, 0.3], [3, 0.92]]) {
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    outline(inset);
+    ctx.fill();
   }
-  // Fine dry gaps and a few longer stray hairs keep it from reading as a soft
-  // rectangular decal or a uniform Gaussian feather.
-  ctx.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 35; i++) {
-    const x = 25 + random() * 206;
-    ctx.strokeStyle = `rgba(0,0,0,${0.12 + random() * 0.3})`;
-    ctx.lineWidth = 0.5 + random();
+  for (let i = 0; i < 18; i++) {
+    const x = 43 + i * 10;
+    const start = 88 + Math.sin(i * 2.3) * 12;
+    const end = 432 + Math.sin(i * 1.7) * 10;
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x, 70 + random() * 70);
-    ctx.lineTo(x + (random() - 0.5) * 5, 380 + random() * 60);
-    ctx.stroke();
-  }
-  ctx.globalCompositeOperation = 'source-over';
-  for (let i = 0; i < 22; i++) {
-    const x = 28 + random() * 200;
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    ctx.moveTo(x, 25 + random() * 50);
-    ctx.lineTo(x + (random() - 0.5) * 8, 440 + random() * 45);
+    ctx.moveTo(x, start);
+    ctx.lineTo(x + 1, start + 18);
+    ctx.moveTo(x, end - 18);
+    ctx.lineTo(x - 1, end);
     ctx.stroke();
   }
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = NoColorSpace;
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.generateMipmaps = false;
-  texture.name = 'Screen-space bristle impression alpha';
+  texture.name = 'Screen-space loaded flat-brush alpha';
   return texture;
 }

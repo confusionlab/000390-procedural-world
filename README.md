@@ -29,10 +29,10 @@ The **Painterly** button compares the paint treatment with the original render. 
 
 1. A lit scene buffer and unlit color/silhouette buffer supply the base pigment pass. It groups colors into paint families and flattens illumination to a few value bands. Wood, plaster, chalk, and dark paint have different screen-aligned mark fields.
 2. `src/LightingBuffers.js` measures view normals, depth, and directional-light shadow-map coverage. Three.js's GTAO shader estimates occlusion over a wider default 1.05 m radius; a depth/normal-aware Poisson pass denoises it. Two surface-aware spread passes create a broad shadow field (default 36 CSS pixels), rejecting unrelated normals and foreground/background planes. A continuous AO-only floor proxy prevents tiny plank gaps from producing sub-pixel noise. The visible floor geometry is retained for the actual scene and its sun shadows.
-3. Four independent RGBA render targets hold **corner/contact**, **cast shadow**, **tonal shadow**, and **highlight** strokes. Simplified screen-space blocks supply representative shadow values on each receiving surface. They guide overlapping flat-brush impressions, rather than clipping paint at polygon borders. Every impression has a seeded direction, brush phase, and slight ink variation. Ragged bristles, uneven ends, and translucent alpha footprints cross neighboring block boundaries. Impressions are composited source-over in a stable grid order, then stored as unpremultiplied RGBA for the final compositor. Block size is independent of the finer brush texture scale. Highlights retain their earlier stroke treatment.
+3. Four independent RGBA render targets hold **corner/contact**, **cast shadow**, **tonal shadow**, and **highlight** strokes. Simplified screen-space blocks supply representative shadow values on each receiving surface. They guide overlapping flat-brush impressions, rather than clipping paint at polygon borders. Shadow strokes default to 56 CSS pixels (64 for tonal shading), with closely aligned directions and a loaded, continuous paint body. Brush texture stays at the uneven perimeter. Coverage is normalized across overlapping impressions so uniform shade remains a calm color mass; an underpainting fills gaps. The measured lighting shape carries most of the shading, with stroke samples articulating its transitions. Each layer is stored as unpremultiplied RGBA for the final compositor.
 4. A final compositor lays those buffers over the base paint. Disabling all stroke layers recovers the base exactly. The base retains the room's original quantized 3D lighting; added shading and highlight strokes are separate overlays.
 
-`src/brushAtlas.js` generates the fixed-seed pigment field and a separate 256×512 flat-brush alpha stamp from layered bristle curves and dry gaps. These impressions and their shadow guides use screen coordinates, never model UVs. The boundary treatment is overlapping textured paint, not a blur over the finished image. There is no time-varying noise. Base paint buffers are capped at 1.5× CSS resolution, stroke layers use CSS resolution, and AO/spread buffers use half CSS resolution capped at 960×640. The original render skips the paint and AO passes entirely. Rendering still rests when the camera and settings are still.
+`src/brushAtlas.js` generates 700 broad, low-contrast pigment shapes per color family and a separate 256×512 loaded-brush alpha stamp. There is no fine scratch coat; only a few edge hairs remain around the stamp. These impressions and their shadow guides use screen coordinates, never model UVs. The boundary treatment is overlapping textured paint, not a blur over the finished image. There is no time-varying noise. Base paint buffers are capped at 1.5× CSS resolution, stroke layers use CSS resolution, and AO/spread buffers use half CSS resolution capped at 960×640. The original render skips the paint and AO passes entirely. Rendering still rests when the camera and settings are still.
 
 This is screen-space ambient occlusion and existing shadow-map lighting, not full ray tracing or global illumination. AO can account for surfaces present in the current depth/normal view; it cannot trace hidden or offscreen geometry. The ceiling and window shadow maps still work independently of this limitation.
 
@@ -42,7 +42,7 @@ This is screen-space ambient occlusion and existing shadow-map lighting, not ful
 painter.setLayerOptions('occlusion', {
   opacity: 0.75, brushSize: 1.2, spill: 0.7,
   tint: '#586579', seed: 41, radius: 1.05, spread: 36,
-  blockSize: 36, strokeBlend: 1, enabled: true,
+  blockSize: 56, strokeBlend: 1, enabled: true,
 });
 const { texture, target, maskTexture, maskChannel, material, settings } = painter.getLayer('occlusion');
 // texture/target: unpremultiplied RGBA strokes, separate from the base and all other layers.
@@ -56,7 +56,7 @@ With the dev server running, open http://localhost:3900/tests/painterly.html for
 
 http://localhost:3900/tests/lighting-layers.html checks corner/contact occlusion, real cast-shadow coverage, removal of an occluder, unique RGBA targets, parameter/buffer isolation, unchanged base pigment, mask-local compositing, and recovery of the base when every overlay is disabled.
 
-http://localhost:3900/tests/shadow-blocks.html feeds a narrow line and a smooth gradient into the real GPU passes. It checks broad coverage, the simplified block guide, seeded stroke variation, softer transitions at the former polygon cuts, translucent bristle coverage, stability at rest, and isolation from other layers/base paint.
+http://localhost:3900/tests/shadow-blocks.html feeds a narrow line and a smooth gradient into the real GPU passes. It checks broad coverage, the simplified block guide, seeded stroke variation, softer transitions at the former polygon cuts, translucent edge coverage, quiet uniform shadow interiors, stability at rest, and isolation from other layers/base paint.
 
 ## Window lighting and ceiling
 

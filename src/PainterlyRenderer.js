@@ -5,9 +5,9 @@ import { screenVertex, pigmentFragment, lightingLayerFragment, lightingComposite
 import { LightingBuffers } from './LightingBuffers.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 36, strokeBlend: 1 },
-  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 36, strokeBlend: 1 },
-  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 44, strokeBlend: 1 },
+  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1 },
+  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1 },
+  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1 },
   highlight: { opacity: 0.48, brushSize: 1, spill: 1.8, tint: '#ffe8bf', seed: 173, enabled: true },
 };
 

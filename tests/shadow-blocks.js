@@ -123,10 +123,25 @@ try {
   ['castShadow', 'tonalShadow', 'highlight'].forEach((name, i) => {
     assert(equal(others[i], read(painter.getLayer(name).target)), `Stroke overlap changed ${name}`);
   });
+  // Uniform shade must stay a quiet color mass even where stamps overlap.
+  // This catches the mottled and dusty appearance of accumulating every dab.
+  const uniformShade = field(1, 1, () => 128);
+  layer.material.uniforms.tOcclusion = { value: uniformShade };
+  painter.render(scene, camera);
+  const uniform = read(layer.target);
+  const alphas = [];
+  for (let y = 10; y < size - 10; y++) for (let x = 10; x < size - 10; x++) {
+    alphas.push(uniform[(y * size + x) * 4 + 3]);
+  }
+  const mean = alphas.reduce((sum, value) => sum + value, 0) / alphas.length;
+  const deviation = Math.sqrt(alphas.reduce((sum, value) => sum + (value - mean) ** 2, 0) / alphas.length);
+  assert(mean > 100, 'Quiet shading was achieved by removing the shadows');
+  assert(deviation < 1, 'Overlapping stamps introduce noise into a uniformly shaded area');
   const result = { narrowArea, broadArea, spreadRatio: Number((broadArea / narrowArea).toFixed(2)),
     blockAlphaValues: values.size, flatNeighborFraction: Number(flatFraction.toFixed(3)),
     rowTransitions, seedChangedPixels: different, blendedAlphaValues: blendedValues.size,
     formerEdgeContrastRatio: Number(edgeRatio.toFixed(3)),
+    uniformShadowDeviation: Number(deviation.toFixed(3)),
     stableAtRest: true, otherLayersUnchanged: true };
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify(result, null, 2)}`;
