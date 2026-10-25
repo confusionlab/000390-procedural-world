@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beveledBoxGeometry } from './bevelGeometry.js';
+import { beveledBoxGeometry, tagBevelFaces } from './bevelGeometry.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PainterlyRenderer } from './PainterlyRenderer.js';
 import { createRoomShell, addWindowDaylight } from './roomShell.js';
@@ -193,14 +193,15 @@ function createWorld() {
       shape.holes.push(hole);
     }
     // The bevel grows above/below the extrusion. Keep the original slab's
-    // 65 mm overall thickness and sink opening, with a 14 mm eased edge.
-    const bevel = 0.014;
+    // 65 mm overall thickness and sink opening, with a 22 mm chamfer.
+    const bevel = 0.022;
     const geometry = new THREE.ExtrudeGeometry(shape, {
       depth: 0.065 - 2 * bevel, steps: 1,
       bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel,
-      bevelSegments: 2, curveSegments: 1,
+      bevelSegments: 1, curveSegments: 1,
     });
     geometry.rotateX(-Math.PI / 2);
+    tagBevelFaces(geometry, [1, 0, 2], true);
     const mesh = new THREE.Mesh(geometry, m.stone);
     mesh.position.y = 0.97 + bevel;
     mesh.castShadow = true;

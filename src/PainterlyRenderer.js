@@ -6,6 +6,7 @@ import { LightingBuffers } from './LightingBuffers.js';
 import { PigmentPatches } from './PigmentPatches.js';
 import { highlightGuideFragment, highlightStrokeFragment } from './HighlightStrokes.js';
 import { HighlightTransport } from './HighlightTransport.js';
+import { BevelValues } from './BevelValues.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
   occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1, textureStrength: 2 },
@@ -28,6 +29,7 @@ export class PainterlyRenderer {
     this.albedo.texture.name = 'Unlit pigment and silhouette';
     this.paint.texture.name = 'Flat paint and lighting bands';
     this.lighting = new LightingBuffers(scene);
+    this.bevelValues = new BevelValues();
 
     // Geometry is shared. Only the unlit material cache is new; no mesh UVs,
     // normal maps, material textures, or model changes are needed by the effect.
@@ -154,12 +156,14 @@ export class PainterlyRenderer {
     this.lighting.setSize(width, height);
     this.patchedBase.setSize(Math.round(width), Math.round(height));
     this.patches.setSize(width, height);
+    this.bevelValues.setSize(width, height);
     this.highlightGuide.setSize(this.lighting.geometry.width, this.lighting.geometry.height);
     this.highlightTransport.setSize(this.lighting.geometry.width, this.lighting.geometry.height);
     this.highlightMeasurement.uniforms.uGeometryResolution.value.set(this.lighting.geometry.width, this.lighting.geometry.height);
   }
 
-  setOptions({ steps, brushSize, spill }) {
+  setOptions({ steps, brushSize, spill, bevelContrast }) {
+    if (Number.isFinite(bevelContrast)) this.bevelValues.strength = THREE.MathUtils.clamp(bevelContrast, 0, 2);
     if (steps !== undefined) {
       this.pigment.uniforms.uSteps.value = steps;
       this.patches.setOptions({ steps });
@@ -232,7 +236,8 @@ export class PainterlyRenderer {
     // pigment. Added AO/shadows/highlights never enter this classification.
     const paintPatches = this.patches.settings.enabled;
     if (paintPatches) this.patches.render(renderer, this.paint.texture, this.patchedBase);
-    this.composite.uniforms.tPaint.value = paintPatches ? this.patchedBase.texture : this.paint.texture;
+    const base = paintPatches ? this.patchedBase.texture : this.paint.texture;
+    this.composite.uniforms.tPaint.value = this.bevelValues.render(renderer, scene, camera, base);
     this.highlightTransport.render(renderer, scene, camera);
     this.highlightMeasurement.uniforms.uProjection.value.copy(camera.projectionMatrix);
     renderer.setRenderTarget(this.highlightGuide);
@@ -257,6 +262,7 @@ export class PainterlyRenderer {
     for (const layer of Object.values(this.layers)) { layer.target.dispose(); layer.material.dispose(); }
     this.composite.dispose();
     this.lighting.dispose();
+    this.bevelValues.dispose();
     this.highlightTransport.dispose();
     this.highlightGuide.dispose();
     this.highlightMeasurement.dispose();
