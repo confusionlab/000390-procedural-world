@@ -23,7 +23,7 @@ The scene is in `src/main.js`, the page styles are in `src/style.css`, and the m
 
 ## Screen-space paint
 
-The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer on paper. Shadow layers have **Shadow block size** and **Stroke overlap** controls. Overlap defaults to 1 (layered brush impressions); 0 shows the hard block guide. Corners/contact also has **AO reach** in scene meters and **Shadow spread** in CSS pixels. Cast shadows have **Shadow edge width** (0–16 CSS pixels, default 8) and **Shadow edge paint** (0–1) to control the brushed boundary. Either set to 0 restores the original sharp edge.
+The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer on paper. Shadow layers have **Shadow block size** and **Stroke overlap** controls. Overlap defaults to 1 (layered brush impressions); 0 shows the hard block guide. Corners/contact has **AO brush texture** (0–4, default 2): 0 gives a smooth wash, 1 matches the previous brush treatment, and 2 doubles its texture contrast without changing the layer’s opacity setting. It also has **AO reach** in scene meters and **Shadow spread** in CSS pixels. Cast shadows have **Shadow edge width** (0–16 CSS pixels, default 8) and **Shadow edge paint** (0–1) to control the brushed boundary. Either set to 0 restores the original sharp edge.
 
 `src/PainterlyRenderer.js` keeps these stages separate:
 
@@ -42,7 +42,7 @@ This is screen-space ambient occlusion and existing shadow-map lighting, not ful
 painter.setLayerOptions('occlusion', {
   opacity: 0.75, brushSize: 1.2, spill: 0.7,
   tint: '#586579', seed: 41, radius: 1.05, spread: 36,
-  blockSize: 56, strokeBlend: 1, enabled: true,
+  blockSize: 56, strokeBlend: 1, textureStrength: 2, enabled: true,
 });
 const { texture, target, maskTexture, maskChannel, material, settings } = painter.getLayer('occlusion');
 // texture/target: unpremultiplied RGBA strokes, separate from the base and all other layers.
@@ -50,7 +50,7 @@ const { texture, target, maskTexture, maskChannel, material, settings } = painte
 painter.setLayerView('occlusion'); // 'composite', 'base', or any lighting layer key
 ```
 
-Layer keys are `occlusion`, `castShadow`, `tonalShadow`, and `highlight`. Opacity is 0–1, brush size 0.4–3, spill 0–4 CSS pixels, and seed 0–10000. Cast-shadow `edgeWidth` is 0–16 CSS pixels and `edgeStrength` is 0–1; these settings live only on that layer. Shadow block size is 12–96 CSS pixels, and `strokeBlend` is 0–1 with 1 as the default. Intermediate values blend the guide with layered brush impressions in premultiplied color space. AO reach is 0.1–2.5 scene meters and spread is 0–96 CSS pixels. Each layer stores its own settings. For occlusion, `getLayer().maskTexture` is the broadened coverage field in red (black = clear), and `sourceMaskTexture` retains the denoised physical visibility field (white = open). The geometry texture stores weighted cast-shadow coverage in alpha. Tonal shadow/highlight masks derive independently from the base buffer's lighting-band alpha. The painted RGBA target, its source masks, and material remain exposed for later targeted effects.
+Layer keys are `occlusion`, `castShadow`, `tonalShadow`, and `highlight`. Opacity is 0–1, brush size 0.4–3, spill 0–4 CSS pixels, and seed 0–10000. Cast-shadow `edgeWidth` is 0–16 CSS pixels and `edgeStrength` is 0–1; these settings live only on that layer. Shadow block size is 12–96 CSS pixels, and `strokeBlend` is 0–1 with 1 as the default. Intermediate values blend the guide with layered brush impressions in premultiplied color space. AO-only `textureStrength` is 0–4, default 2. It scales the existing stroke alpha and pigment deviations around the smooth AO wash, leaving its physical measurement and the base pigment untouched. AO reach is 0.1–2.5 scene meters and spread is 0–96 CSS pixels. Each layer stores its own settings. For occlusion, `getLayer().maskTexture` is the broadened coverage field in red (black = clear), and `sourceMaskTexture` retains the denoised physical visibility field (white = open). The geometry texture stores weighted cast-shadow coverage in alpha. Tonal shadow/highlight masks derive independently from the base buffer's lighting-band alpha. The painted RGBA target, its source masks, and material remain exposed for later targeted effects.
 
 With the dev server running, open http://localhost:3900/tests/painterly.html for GPU checks of shader compilation, value-band counts, stable screen-space texture, distinct pigment patterns, and bounded highlight/shadow spill. The test page is not included in the production build.
 

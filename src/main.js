@@ -426,11 +426,12 @@ function createWorld() {
     const settings = painter.getLayer(layerSelect.value).settings;
     document.querySelectorAll('[data-layer-option]').forEach(input => {
       input.value = settings[input.dataset.layerOption]
-        ?? ({ radius: 1.05, strokeBlend: 1, edgeWidth: 0, edgeStrength: 0 }[input.dataset.layerOption] ?? 36);
+        ?? ({ radius: 1.05, strokeBlend: 1, edgeWidth: 0, edgeStrength: 0, textureStrength: 1 }[input.dataset.layerOption] ?? 36);
       input.parentElement.querySelector('output').value = input.value;
     });
     layerEnabled.checked = settings.enabled;
     layerTint.value = settings.tint;
+    document.querySelector('#ao-texture-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-spread-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#block-size-row').hidden = layerSelect.value === 'highlight';

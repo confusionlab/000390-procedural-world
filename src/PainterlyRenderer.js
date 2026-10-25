@@ -6,7 +6,7 @@ import { LightingBuffers } from './LightingBuffers.js';
 import { PigmentPatches } from './PigmentPatches.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1 },
+  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1, textureStrength: 2 },
   castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1 },
   tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1 },
   highlight: { opacity: 0.48, brushSize: 1, spill: 1.8, tint: '#ffe8bf', seed: 173, enabled: true },
@@ -91,6 +91,7 @@ export class PainterlyRenderer {
         uSeed: { value: settings.seed },
         uBlockSize: { value: settings.blockSize ?? 36 },
         uStrokeBlend: { value: settings.strokeBlend ?? 1 },
+        uTextureStrength: { value: settings.textureStrength ?? 1 },
         uEdgeWidth: { value: settings.edgeWidth ?? 0 },
         uEdgeStrength: { value: settings.edgeStrength ?? 0 },
         uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
@@ -153,7 +154,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -166,6 +167,7 @@ export class PainterlyRenderer {
     layer.material.uniforms.uSeed.value = s.seed;
     layer.material.uniforms.uBlockSize.value = s.blockSize ?? 36;
     layer.material.uniforms.uStrokeBlend.value = s.strokeBlend ?? 1;
+    layer.material.uniforms.uTextureStrength.value = s.textureStrength ?? 1;
     layer.material.uniforms.uEdgeWidth.value = s.edgeWidth ?? 0;
     layer.material.uniforms.uEdgeStrength.value = s.edgeStrength ?? 0;
     layer.material.uniforms.uTint.value.set(s.tint).convertLinearToSRGB();

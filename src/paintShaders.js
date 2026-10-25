@@ -111,6 +111,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uSeed;
   uniform float uBlockSize;
   uniform float uStrokeBlend;
+  uniform float uTextureStrength;
   uniform float uEdgeWidth;
   uniform float uEdgeStrength;
   uniform vec3 uTint;
@@ -404,6 +405,14 @@ export const lightingLayerFragment = /* glsl */ `
       // Keep pigment in fully transparent texels too, so upsampling an
       // unpremultiplied layer cannot pull black fringes into dry-brush edges.
       vec3 ink = alpha > 0.00001 ? result.rgb / alpha : pigment * uTint;
+    #endif
+    #if LAYER_KIND == 0
+      // Gain the existing brush impressions around the smooth AO wash.
+      // 0 = smooth, 1 = the previous treatment, 2 = twice its texture contrast.
+      // Opacity, physical coverage, and the base pigments remain independent.
+      vec3 smoothInk = pigment * uTint;
+      alpha = clamp(underAlpha + (alpha - underAlpha) * uTextureStrength, 0.0, 1.0);
+      ink = clamp(smoothInk + (ink - smoothInk) * uTextureStrength, 0.0, 1.0);
     #endif
     #if LAYER_KIND == 1
       vec4 edge = castEdgePaint(p);

@@ -61,7 +61,7 @@ try {
   // A flat atlas removes fine grain so we can measure the actual block shapes.
   layer.material.uniforms.tOcclusion = { value: gradient };
   layer.material.uniforms.tBrush = { value: flatBrush };
-  painter.setLayerOptions('occlusion', { opacity: 1, spill: 0, blockSize: 32, strokeBlend: 0 });
+  painter.setLayerOptions('occlusion', { opacity: 1, spill: 0, blockSize: 32, strokeBlend: 0, textureStrength: 1 });
   painter.render(scene, camera);
   const first = read(layer.target);
   const base = read(painter.paint);
@@ -123,6 +123,28 @@ try {
   ['castShadow', 'tonalShadow', 'highlight'].forEach((name, i) => {
     assert(equal(others[i], read(painter.getLayer(name).target)), `Stroke overlap changed ${name}`);
   });
+  // Texture gain scales the existing stroke deviations, rather than making
+  // the whole AO wash darker. Measure away from clamping at full coverage.
+  const strengths = [];
+  for (const textureStrength of [0, 1, 2]) {
+    painter.setLayerOptions('occlusion', { textureStrength });
+    painter.render(scene, camera);
+    strengths.push(read(layer.target));
+  }
+  let oldContrast = 0;
+  let doubleContrast = 0;
+  for (let i = 3; i < strengths[0].length; i += 4) {
+    if (strengths[0][i] < 40 || strengths[0][i] > 200 || strengths[2][i] < 5 || strengths[2][i] > 250) continue;
+    oldContrast += Math.abs(strengths[1][i] - strengths[0][i]);
+    doubleContrast += Math.abs(strengths[2][i] - strengths[0][i]);
+  }
+  const textureGainRatio = doubleContrast / oldContrast;
+  assert(oldContrast > 100, 'The brush texture gain has no visible stroke variation to amplify');
+  assert(textureGainRatio > 1.85 && textureGainRatio < 2.15, 'The 2x setting does not double brush contrast');
+  assert(equal(base, read(painter.paint)), 'AO texture strength changed the base pigment');
+  ['castShadow', 'tonalShadow', 'highlight'].forEach((name, i) => {
+    assert(equal(others[i], read(painter.getLayer(name).target)), `AO texture strength changed ${name}`);
+  });
   // Uniform shade must stay a quiet color mass even where stamps overlap.
   // This catches the mottled and dusty appearance of accumulating every dab.
   const uniformShade = field(1, 1, () => 128);
@@ -142,6 +164,7 @@ try {
     rowTransitions, seedChangedPixels: different, blendedAlphaValues: blendedValues.size,
     formerEdgeContrastRatio: Number(edgeRatio.toFixed(3)),
     uniformShadowDeviation: Number(deviation.toFixed(3)),
+    textureGainRatio: Number(textureGainRatio.toFixed(3)),
     stableAtRest: true, otherLayersUnchanged: true };
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify(result, null, 2)}`;

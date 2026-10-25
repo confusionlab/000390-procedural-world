@@ -136,7 +136,7 @@ try {
   const pigmentIds = read(painter.patches.ids);
   const pigmentMasks = painter.patches.masks.map(read);
   const contactSettings = { ...painter.getLayer('occlusion').settings };
-  painter.setLayerOptions('occlusion', { opacity: 0.93, tint: '#402957', seed: 123 });
+  painter.setLayerOptions('occlusion', { opacity: 0.93, tint: '#402957', seed: 123, textureStrength: 3 });
   painter.render(scene, camera);
   assert(equal(roundedBase, read(painter.patchedBase)), 'AO paint changed the rounded base pigments');
   assert(equal(pigmentIds, read(painter.patches.ids)), 'AO paint changed pigment classification');
