@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PainterlyRenderer } from './PainterlyRenderer.js';
+import { createRoomShell, addWindowDaylight } from './roomShell.js';
 import './style.css';
 
 const host = document.querySelector('#scene');
@@ -54,7 +55,6 @@ function createWorld() {
     sink: material('#95998e', 0.34, 0.6),
     basin: material('#646e64', 0.5, 0.35),
     blind: material('#eeeadd'),
-    window: new THREE.MeshBasicMaterial({ color: '#e4eae1' }),
     tile: material('#9b9b8c'),
     grout: material('#86887c'),
   };
@@ -103,44 +103,8 @@ function createWorld() {
     }
   }
 
-  // Two exterior walls. The missing front and roof leave the space open.
-  const wallHeight = 3.1;
-  const backZ = -3.03;
-  box(4.7, wallHeight, 0.16, -1.93, wallHeight / 2, backZ, m.plaster);
-  box(0.5, wallHeight, 0.16, 3.1, wallHeight / 2, backZ, m.plaster);
-  box(2.45, 1.2, 0.16, 1.63, 0.6, backZ, m.plaster);
-  box(2.45, 0.23, 0.16, 1.63, 2.985, backZ, m.plaster);
-  box(7.7, 0.055, 0.19, -0.5, 3.115, backZ, m.wallTop);
-
-  // The right wall has a broad opening for vertical patio blinds.
-  box(0.16, wallHeight, 3.3, 3.27, wallHeight / 2, -1.46, m.plaster);
-  box(0.16, wallHeight, 0.18, 3.27, wallHeight / 2, 3.18, m.plaster);
-  box(0.16, 0.47, 3.0, 3.27, 2.865, 1.65, m.plaster);
-  box(0.19, 0.055, 6.35, 3.27, 3.115, 0.1, m.wallTop);
-  box(0.04, 0.105, 3.2, 3.175, 0.06, -1.45);
-  box(7.5, 0.105, 0.045, -0.5, 0.06, -2.92);
-
-  function backWindow() {
-    box(2.36, 1.57, 0.025, 1.63, 2.02, -3.09, m.window).castShadow = false;
-    for (const x of [0.41, 2.85]) box(0.075, 1.79, 0.11, x, 2.01, -2.91);
-    for (const y of [1.15, 2.88]) box(2.51, 0.075, 0.13, 1.63, y, -2.91);
-    box(2.58, 0.065, 0.27, 1.63, 1.13, -2.85, m.stone);
-    box(2.55, 0.13, 0.14, 1.63, 2.9, -2.84, m.wallTop);
-    for (let i = 0; i < 20; i++) {
-      const slat = box(2.35, 0.032, 0.11, 1.63, 1.25 + i * 0.08, -2.96, m.blind);
-      slat.rotation.x = -0.32;
-    }
-    for (const x of [0.68, 2.58]) box(0.012, 1.61, 0.012, x, 2.03, -2.875, m.cream);
-  }
-  backWindow();
-
-  for (const z of [0.21, 3.09]) box(0.1, 2.55, 0.08, 3.15, 1.33, z);
-  box(0.18, 0.13, 3.02, 3.11, 2.6, 1.65, m.wallTop);
-  box(0.18, 0.07, 3.02, 3.11, 0.06, 1.65, m.cream);
-  for (let i = 0; i < 23; i++) {
-    const slat = box(0.018, 2.43, 0.145, 3.14, 1.32, 0.27 + i * 0.125, m.blind);
-    slat.rotation.y = 0.55;
-  }
+  const shell = createRoomShell(m);
+  room.add(shell.group);
 
   // Cabinet fronts are shallow, framed rectangles in their own local space.
   function door(parent, width, height, x, y, z, handleSide = 1, horizontal = false) {
@@ -302,26 +266,7 @@ function createWorld() {
   ground.userData.paintGround = true;
   scene.add(ground);
 
-  const ambient = new THREE.HemisphereLight('#fff8e9', '#b8b7a6', 2.3);
-  scene.add(ambient);
-  const sun = new THREE.DirectionalLight('#fff3d8', 4.1);
-  sun.position.set(8, 7, 4.5);
-  sun.target.position.set(-1, 0, -0.6);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.camera.left = -9;
-  sun.shadow.camera.right = 9;
-  sun.shadow.camera.top = 9;
-  sun.shadow.camera.bottom = -9;
-  sun.shadow.camera.near = 0.5;
-  sun.shadow.camera.far = 35;
-  sun.shadow.normalBias = 0.025;
-  sun.shadow.bias = -0.0001;
-  sun.shadow.radius = 3;
-  scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight('#eef4f0', 0.9);
-  fill.position.set(-5, 6, 3);
-  scene.add(fill);
+  addWindowDaylight(scene);
 
   const painter = new PainterlyRenderer(renderer, scene);
 
@@ -329,13 +274,31 @@ function createWorld() {
   let animationFrame = 0;
   let transition = null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const focus = new THREE.Vector3(-0.35, 0.8, 0);
-  let selectedView = 'perspective';
+  let selectedView = 'interior';
 
-  function viewPosition(view) {
+  function viewPreset(view) {
     const narrow = host.clientWidth / host.clientHeight < 0.9;
-    if (view === 'top') return new THREE.Vector3(-0.35, narrow ? 32 : 18, 0.12);
-    return narrow ? new THREE.Vector3(-18.5, 21.2, 26.7) : new THREE.Vector3(-8.4, 9.6, 12.3);
+    if (view === 'interior') return {
+      position: narrow ? new THREE.Vector3(-0.35, 1.65, 2.85) : new THREE.Vector3(-0.8, 1.75, 2.95),
+      target: narrow ? new THREE.Vector3(1, 1.45, -1.3) : new THREE.Vector3(0.9, 1.35, -1.2),
+      fov: narrow ? 76 : 60,
+    };
+    return {
+      position: view === 'top' ? new THREE.Vector3(-0.35, narrow ? 32 : 18, 0.12)
+        : narrow ? new THREE.Vector3(-18.5, 21.2, 26.7) : new THREE.Vector3(-8.4, 9.6, 12.3),
+      target: new THREE.Vector3(-0.35, 0.8, 0),
+      fov: 36,
+    };
+  }
+
+  function constrainCamera() {
+    const inside = selectedView === 'interior';
+    controls.minDistance = inside ? 1 : 6;
+    controls.maxDistance = inside ? 4.5 : 50;
+    controls.minPolarAngle = inside ? 1.25 : 0.02;
+    controls.maxPolarAngle = inside ? 1.8 : Math.PI / 2.25;
+    controls.minAzimuthAngle = inside ? -0.7 : -Infinity;
+    controls.maxAzimuthAngle = inside ? 0.45 : Infinity;
   }
 
   function render() {
@@ -344,8 +307,10 @@ function createWorld() {
       const progress = Math.min((performance.now() - transition.start) / 750, 1);
       const ease = 1 - Math.pow(1 - progress, 3);
       camera.position.lerpVectors(transition.from, transition.to, ease);
-      controls.target.lerpVectors(transition.fromTarget, focus, ease);
-      if (progress === 1) transition = null;
+      controls.target.lerpVectors(transition.fromTarget, transition.toTarget, ease);
+      camera.fov = THREE.MathUtils.lerp(transition.fromFov, transition.toFov, ease);
+      camera.updateProjectionMatrix();
+      if (progress === 1) { transition = null; constrainCamera(); }
     }
     const moved = controls.update();
     painter.render(scene, camera);
@@ -358,13 +323,26 @@ function createWorld() {
 
   function setView(view, animate = true) {
     selectedView = view;
-    const destination = viewPosition(view);
+    document.querySelector('#app').dataset.view = view;
+    const preset = viewPreset(view);
     if (animate && !reducedMotion.matches) {
-      transition = { from: camera.position.clone(), to: destination, fromTarget: controls.target.clone(), start: performance.now() };
+      // Let the camera move between inside and outside before applying the
+      // interior bounds that keep orbiting away from the walls and ceiling.
+      controls.minDistance = 0.5;
+      controls.maxDistance = 50;
+      controls.minPolarAngle = 0.02;
+      controls.maxPolarAngle = 1.95;
+      controls.minAzimuthAngle = -Infinity;
+      controls.maxAzimuthAngle = Infinity;
+      transition = { from: camera.position.clone(), to: preset.position, fromTarget: controls.target.clone(),
+        toTarget: preset.target, fromFov: camera.fov, toFov: preset.fov, start: performance.now() };
     } else {
       transition = null;
-      camera.position.copy(destination);
-      controls.target.copy(focus);
+      camera.position.copy(preset.position);
+      controls.target.copy(preset.target);
+      camera.fov = preset.fov;
+      camera.updateProjectionMatrix();
+      constrainCamera();
     }
     document.querySelectorAll('[data-view]').forEach(button => {
       const active = button.dataset.view === view;
@@ -375,11 +353,11 @@ function createWorld() {
   }
 
   controls.addEventListener('change', requestRender);
-  controls.addEventListener('start', () => { transition = null; });
+  controls.addEventListener('start', () => { transition = null; constrainCamera(); });
   document.querySelectorAll('[data-view]').forEach(button => {
     button.addEventListener('click', () => setView(button.dataset.view));
   });
-  document.querySelector('#reset-view').addEventListener('click', () => setView('perspective'));
+  document.querySelector('#reset-view').addEventListener('click', () => setView(selectedView));
 
   const paintToggle = document.querySelector('#paint-toggle');
   paintToggle.addEventListener('click', () => {

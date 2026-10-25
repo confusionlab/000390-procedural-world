@@ -22,7 +22,12 @@ export class PainterlyRenderer {
     const materials = new Map();
     this.albedoScene.background = null;
     this.albedoScene.traverse(object => {
-      if (object.isLight) object.visible = false;
+      // Glass is an overlay in the beauty pass. The pigment buffer must see
+      // the surfaces behind it, rather than turning the glazing into a wall.
+      if (object.isLight || object.userData.paintGlass) {
+        object.visible = false;
+        return;
+      }
       if (!object.isMesh) return;
       const original = object.material;
       const key = object.userData.paintGround ? 'ground' : original;

@@ -12,7 +12,7 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3900. Drag to orbit, scroll or pinch to zoom, and use the Perspective, Top view, and Reset controls to frame the room.
+Open http://localhost:3900. The **Inside** view starts at eye level beneath the ceiling. Drag to look around and scroll or pinch to zoom. **Perspective** and **Top view** show the room as a cutaway; **Reset** restores the selected view.
 
 ```sh
 pnpm build     # Static production files in dist/
@@ -33,3 +33,11 @@ The **Painterly** button compares the paint treatment with the original render. 
 `src/brushAtlas.js` generates the overlapping brush marks once with a fixed seed. Its four-channel atlas is sampled in screen coordinates, never on model UVs. There is no time-varying noise: the paint stays still at rest while the scene moves beneath it during orbit. The offscreen buffers are capped at 1.5× CSS resolution, and the original render skips the paint passes entirely.
 
 With the dev server running, open http://localhost:3900/tests/painterly.html for GPU checks of shader compilation, value-band counts, stable screen-space texture, distinct pigment patterns, and bounded highlight/shadow spill. The test page is not included in the production build.
+
+## Window lighting and ceiling
+
+`src/roomShell.js` builds the enclosed envelope, two framed, glazed window openings, and partly raised blinds above the sink. Clear panes do not cast opaque shadow-map shadows, so external sunlight passes through the openings. A warm sun and cooler skylight cast real shadows; a low hemisphere fill approximates bounced light without washing out the window-shaped patches.
+
+The ceiling and the two foreground walls are visible from inside. Their backfaces are culled for the exterior cutaway views, while `shadowSide: DoubleSide` keeps them blocking light in every camera view. The ceiling is never removed from the shadow pass. Glass is omitted from the painterly pigment buffer so the material behind each clear pane remains visible.
+
+Open http://localhost:3900/tests/window-lighting.html to verify that covering the window removes its sun patch, removing the ceiling's shadow admits overhead light, and clear glazing leaves the beam intact. It also checks that the ceiling is visible from inside and leaves the overhead cutaway visible.

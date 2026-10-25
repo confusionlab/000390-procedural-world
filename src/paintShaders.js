@@ -81,7 +81,9 @@ export const pigmentFragment = /* glsl */ `
     paint += (marks - 0.5) * vec3(0.025, 0.018, -0.007);
 
     if (albedo.a < 0.5) {
-      float shadow = 1.0 - smoothstep(0.85, 1.65, illumination);
+      // Keep the studio paper quiet under the lower indoor-light exposure;
+      // only the model's cast shadows should pick up a strong brush field.
+      float shadow = 1.0 - smoothstep(0.22, 0.95, illumination);
       paint = mix(uPaper, uPaper * vec3(0.69, 0.73, 0.75), shadow * 0.65);
       paint += (marks - 0.5) * (0.006 + shadow * 0.08);
       value = 0.5; // Paper receives cast shadows, never a bright paint stroke.

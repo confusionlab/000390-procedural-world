@@ -9,7 +9,7 @@
   </head>
   <body>
     <main id="app">
-      <div id="scene" role="img" aria-label="Interactive 3D cutaway of a sunlit kitchen with cream cabinets, wooden floors, and window blinds. Drag to orbit and scroll to zoom."></div>
+      <div id="scene" role="img" aria-label="Interactive painterly kitchen with a ceiling and sunlight through glazed windows. Choose Inside or a cutaway view, drag to look around, and scroll to zoom."></div>
 
       <header class="page-header">
         <a class="wordmark" href="./" aria-label="Procedural World home"><span class="brand-symbol" aria-hidden="true">pw.</span> PROCEDURAL WORLD</a>
@@ -50,7 +50,11 @@
 
       <nav class="view-controls" aria-label="Scene controls">
         <div class="view-switch" aria-label="Camera views">
-          <button type="button" data-view="perspective" class="active" aria-pressed="true" title="Perspective view">
+          <button type="button" data-view="interior" class="active" aria-pressed="true" title="Inside view">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 17V5l7-3 7 3v12H3Z M10 2v15 M12 7h3v5h-3z" /></svg>
+            <span>Inside</span>
+          </button>
+          <button type="button" data-view="perspective" aria-pressed="false" title="Perspective view">
             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m10 2 7 4v8l-7 4-7-4V6l7-4Z M3 6l7 4 7-4 M10 10v8" /></svg>
             <span>Perspective</span>
           </button>
