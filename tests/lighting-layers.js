@@ -121,8 +121,8 @@ try {
   assert(allTransparent, 'A disabled stroke layer still contains opacity');
   assert(base.every((value, i) => i % 4 === 3 || Math.abs(value - baseOnly[i]) <= 1), 'Disabling every overlay did not recover the base paint');
 
-  // The new pigment-patch compositor consumes a combined copy. It must not
-  // bake its masks, rounding, or palette back into any editable lighting layer.
+  // Base pigment patches precede all added lighting. AO changes must never
+  // reclassify that base or be quantized by a later pigment pass.
   for (const name of names) painter.setLayerOptions(name, { enabled: true });
   painter.render(scene, camera);
   const legacyComposite = output();
@@ -132,12 +132,37 @@ try {
   assert(equal(base, read(painter.paint)), 'Pigment patches changed the base paint');
   names.forEach((name, i) => assert(equal(beforePatches[i], read(painter.getLayer(name).target)),
     `Pigment patches changed the editable ${name} layer`));
+  const roundedBase = read(painter.patchedBase);
+  const pigmentIds = read(painter.patches.ids);
+  const pigmentMasks = painter.patches.masks.map(read);
+  const contactSettings = { ...painter.getLayer('occlusion').settings };
+  painter.setLayerOptions('occlusion', { opacity: 0.93, tint: '#402957', seed: 123 });
+  painter.render(scene, camera);
+  assert(equal(roundedBase, read(painter.patchedBase)), 'AO paint changed the rounded base pigments');
+  assert(equal(pigmentIds, read(painter.patches.ids)), 'AO paint changed pigment classification');
+  painter.patches.masks.forEach((target, i) => assert(equal(pigmentMasks[i], read(target)),
+    'AO paint changed rounded pigment masks'));
+  const overlayOrder = ['tonalShadow', 'castShadow', 'occlusion', 'highlight'];
+  const overlays = overlayOrder.map(name => read(painter.getLayer(name).target));
+  const composed = output();
+  for (let i = 0; i < composed.length; i += 4) for (let c = 0; c < 3; c++) {
+    let value = roundedBase[i + c];
+    for (const overlay of overlays) value += (overlay[i + c] - value) * overlay[i + 3] / 255;
+    assert(Math.abs(value - composed[i + c]) < 2, 'Lighting was processed by pigment painting instead of composed over it');
+  }
+  painter.setLayerView('base');
+  painter.render(scene, camera);
+  const outputBase = output();
+  assert(roundedBase.every((value, i) => i % 4 === 3 || Math.abs(value - outputBase[i]) <= 1),
+    'Base preview includes a lighting overlay');
+  painter.setLayerView('composite');
+  painter.setLayerOptions('occlusion', contactSettings);
   painter.setPatchOptions({ enabled: false });
   painter.render(scene, camera);
   assert(equal(legacyComposite, output()), 'Disabling pigment patches did not recover the previous composite');
 
   const results = { masks, removed, independentRGBA: names, baseUnchanged: true, otherLayersUnchanged: true,
-    physicalMaskUnchanged: true, contactChangedPixels: changed, changesOutsideMask: outside, disabledRecoversBase: true, pigmentPatchesPreserveLayers: true, patchToggleRecoversComposite: true };
+    physicalMaskUnchanged: true, contactChangedPixels: changed, changesOutsideMask: outside, disabledRecoversBase: true, pigmentPatchesPreserveLayers: true, aoPreservesBasePatches: true, lightingCompositedAfterPatches: true, basePreviewExcludesAO: true, patchToggleRecoversComposite: true };
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify(results, null, 2)}`;
   console.info('Painted lighting layer checks passed', results);

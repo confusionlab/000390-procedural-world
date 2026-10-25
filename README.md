@@ -62,14 +62,14 @@ http://localhost:3900/tests/shadow-edges.html checks a hard shadow already baked
 
 ## Pigment patches and finite brush width
 
-The default final image is painted by `src/PigmentPatches.js`. **Paint color patches** toggles this stage; switch it off to recover the previous shading treatment exactly. **Patch brush width** is a diameter in CSS pixels (0–12, default 6), and **Contour bristles** controls the edge coat (0–1, default 0.65). Layer previews show the original independent buffers before patch painting.
+The base pigment is painted by `src/PigmentPatches.js` before any added lighting overlays: **base pigment → rounded pigment patches → AO / shadow / highlight layers → display**. **Paint color patches** toggles this stage; switch it off to recover the previous shading treatment exactly. **Patch brush width** is a diameter in CSS pixels (0–12, default 6), and **Contour bristles** controls the edge coat (0–1, default 0.65). The **Base paint only** preview shows the rounded base without AO or other overlays. Individual lighting previews still show their independent RGBA buffers.
 
 1. A 32×32 screen thumbnail supplies a deterministic palette of 12–24 pigments (four times the base value-step setting). This small readback/clustering happens once, then the palette stays fixed as the camera moves. Changing value steps learns a new palette. No model UVs, material identities, or object boundaries define these patches.
-2. The combined lighting image is classified into a nearest-pigment ID texture every rendered frame. Disconnected regions with the same pigment share a batch. Masks pack four pigments per RGBA target.
+2. The base pigment buffer, before added AO, shadow, and highlight strokes, is classified into a nearest-pigment ID texture every rendered frame. Disconnected regions with the same pigment share a batch. Masks pack four pigments per RGBA target.
 3. A round screen-space brush erodes each mask to the positions where its center fits, then dilates those centers with the same disk. This morphological opening gives patch corners a real finite radius. Width zero recovers the sharp mask. A neighboring-pigment mode underpainting fills gaps without blurring RGB colors together.
 4. Each pigment is painted in its own source-over pass, dark to light. Short loaded-brush impressions use local mask gradients to follow the patch perimeter; a restrained bristle ridge stays at that edge. The filled interiors share a quiet pigment field. Paint order affects the overlaps.
 
-The original base, AO, cast-shadow, tonal-shadow, and highlight buffers remain separate and unchanged. Pigment identities and rounded masks are also exposed for later targeted effects:
+The raw base, rounded base (`painter.patchedBase`), AO, cast-shadow, tonal-shadow, and highlight buffers remain separate. Lighting parameters cannot change the base palette, pigment IDs, or rounded masks. Lighting overlays are composited afterward without pigment reclassification, so AO coverage is not reduced to pigment bands. Pigment identities and rounded masks are also exposed for later targeted effects:
 
 ```js
 painter.setPatchOptions({ enabled: true, width: 6, edgeTexture: 0.65 });
@@ -83,7 +83,7 @@ painter.patches.setPalette([[0.15, 0.22, 0.26], [0.65, 0.48, 0.28], [0.93, 0.91,
 
 Masks use CSS resolution, independent of device DPR, with reusable four-channel work buffers. Rendering still rests when neither the camera nor settings change. This is a screen-space approximation of painting with a finite brush, rather than a fluid-paint simulation.
 
-`/tests/pigment-patches.html` checks real GPU pigment IDs, shared disconnected patches, rounded corners, preserved interiors, contour-local edge texture, ordered overlaps, and stable frames. The lighting-layer checks also verify that patch painting preserves every editable lighting buffer and toggles back to the prior composite exactly.
+`/tests/pigment-patches.html` checks real GPU pigment IDs, shared disconnected patches, rounded corners, preserved interiors, contour-local edge texture, ordered overlaps, and stable frames. The lighting-layer checks also verify that AO edits leave the rounded base and pigment masks unchanged, overlays compose directly over that base, and disabling patch painting restores the prior composite exactly.
 
 ## Window lighting and ceiling
 

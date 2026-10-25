@@ -113,7 +113,8 @@ export class PainterlyRenderer {
       uView: { value: 0 },
     });
     this.quad = new FullScreenQuad(this.pigment);
-    this.combined = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.patchedBase = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.patchedBase.texture.name = 'Rounded base pigments before lighting overlays';
     this.patches = new PigmentPatches(this.brush, this.strokeStamp, { enabled: paintPatches });
   }
 
@@ -126,7 +127,7 @@ export class PainterlyRenderer {
     }
     for (const layer of Object.values(this.layers)) layer.target.setSize(Math.round(width), Math.round(height));
     this.lighting.setSize(width, height);
-    this.combined.setSize(Math.round(width), Math.round(height));
+    this.patchedBase.setSize(Math.round(width), Math.round(height));
     this.patches.setSize(width, height);
   }
 
@@ -194,16 +195,21 @@ export class PainterlyRenderer {
     renderer.setRenderTarget(this.paint);
     this.quad.material = this.pigment;
     this.quad.render(renderer);
+    // Patch identities, palette, and rounded edges depend only on the base
+    // pigment. Added AO/shadows/highlights never enter this classification.
+    const paintPatches = this.patches.settings.enabled;
+    if (paintPatches) this.patches.render(renderer, this.paint.texture, this.patchedBase);
+    this.composite.uniforms.tPaint.value = paintPatches ? this.patchedBase.texture : this.paint.texture;
+    // Lighting retains its original pigment/band inputs and independent RGBA
+    // targets. Only the base underneath those overlays changes.
     for (const layer of Object.values(this.layers)) {
       renderer.setRenderTarget(layer.target);
       this.quad.material = layer.material;
       this.quad.render(renderer);
     }
-    const paintPatches = this.patches.settings.enabled && this.composite.uniforms.uView.value === 0;
-    renderer.setRenderTarget(paintPatches ? this.combined : null);
+    renderer.setRenderTarget(null);
     this.quad.material = this.composite;
     this.quad.render(renderer);
-    if (paintPatches) this.patches.render(renderer, this.combined.texture);
   }
 
   dispose() {
@@ -214,7 +220,7 @@ export class PainterlyRenderer {
     this.composite.dispose();
     this.lighting.dispose();
     this.patches.dispose();
-    this.combined.dispose();
+    this.patchedBase.dispose();
     this.brush.dispose();
     this.strokeStamp.dispose();
     this.quad.dispose();
