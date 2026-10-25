@@ -105,6 +105,8 @@ The base pigment is painted by `src/PigmentPatches.js` before any added lighting
 3. A round screen-space brush erodes each mask to the positions where its center fits, then dilates those centers with the same disk. This morphological opening gives patch corners a real finite radius. Width zero recovers the sharp mask. A neighboring-pigment mode underpainting fills gaps without blurring RGB colors together.
 4. Each pigment is painted in its own source-over pass, dark to light. Short loaded-brush impressions use local mask gradients to follow the patch perimeter; a restrained bristle ridge stays at that edge. The filled interiors share a quiet pigment field. Paint order affects the overlaps.
 
+A narrow ribbon gets local feature protection: opposing across-ribbon samples and connected along-ribbon samples identify it in the pigment ID image. Its original coverage is retained where the full-size round brush would break the ribbon into surviving islands. Broad convex corners still use the round opening. Contour coats retain at least 92% of their existing coverage and add at most 22% outside it, so they cannot punch holes through a loaded pigment body or stamp opaque neighboring color over a thin strip.
+
 The raw base, rounded base (`painter.patchedBase`), AO, cast-shadow, tonal-shadow, and highlight buffers remain separate. Lighting parameters cannot change the base palette, pigment IDs, or rounded masks. Lighting overlays are composited afterward without pigment reclassification, so AO coverage is not reduced to pigment bands. Pigment identities and rounded masks are also exposed for later targeted effects:
 
 ```js
@@ -128,3 +130,5 @@ Masks use CSS resolution, independent of device DPR, with reusable four-channel 
 The ceiling and the two foreground walls are visible from inside. Their backfaces are culled for the exterior cutaway views, while `shadowSide: DoubleSide` keeps them blocking light in every camera view. The ceiling is never removed from the shadow pass. Glass is omitted from the painterly pigment buffer so the material behind each clear pane remains visible.
 
 Open http://localhost:3900/tests/window-lighting.html to verify that covering the window removes its sun patch, removing the ceiling's shadow admits overhead light, and clear glazing leaves the beam intact. It also checks that the ceiling is visible from inside and leaves the overhead cutaway visible.
+
+`/tests/pigment-lines.html` checks continuity of 2–8 CSS-pixel ribbons with 6/12-pixel brushes, horizontal/vertical orientations, both pigment draw orders, and contour bristles on/off. It reproduces both erased thin lines and periodically chopped contour strokes.

@@ -54,16 +54,49 @@ const erodeFragment = /* glsl */ `
   }
 `;
 const roundFragment = /* glsl */ `
+  ${shared}
   uniform sampler2D tEroded;
-  uniform vec2 uResolution;
-  uniform float uRadius;
+  uniform float uGroup;
   varying vec2 vUv;
+  float samePigment(vec2 p, float id) { return 1.0 - step(0.5, abs(pigmentAt(p) - id)); }
+  float alongSupport(vec2 p, float id) {
+    // Filter binary membership, never numeric pigment IDs. Nearest-only probes
+    // miss the staircase midpoint of a 1–2 pixel diagonal, repeating a gap at
+    // every raster step even though the original ribbon is connected.
+    vec2 cell = floor(p - 0.5) + 0.5;
+    vec2 f = fract(p - 0.5);
+    return mix(mix(samePigment(cell, id), samePigment(cell + vec2(1.0, 0.0), id), f.x),
+      mix(samePigment(cell + vec2(0.0, 1.0), id), samePigment(cell + vec2(1.0), id), f.x), f.y);
+  }
+  // A long narrow ribbon needs a smaller brush than a broad color mass. Keep
+  // its connected body rather than eroding it into isolated surviving dabs.
+  // Opposing across samples distinguish a ribbon from a large patch corner.
+  float ribbonAt(vec2 p, float id) {
+    float alongReach = max(2.0, uRadius * 1.5);
+    float acrossReach = uRadius + 1.5;
+    for (int i = 0; i < 32; i++) {
+      float angle = float(i) * 0.0981747704;
+      vec2 tangent = vec2(cos(angle), sin(angle));
+      vec2 normal = vec2(-tangent.y, tangent.x);
+      if (alongSupport(p + tangent * alongReach, id) > 0.25
+          && alongSupport(p - tangent * alongReach, id) > 0.25
+          && samePigment(p + normal * acrossReach, id) < 0.5
+          && samePigment(p - normal * acrossReach, id) < 0.5) return 1.0;
+    }
+    return 0.0;
+  }
   void main() {
     vec4 mask = texture2D(tEroded, vUv);
     for (int i = 0; i < 16; i++) {
       float angle = float(i) * 0.3926990817;
       vec2 offset = vec2(cos(angle), sin(angle)) * uRadius / uResolution;
       mask = max(mask, texture2D(tEroded, clamp(vUv + offset, vec2(0.0), vec2(1.0))));
+    }
+    vec2 p = vUv * uResolution;
+    float id = pigmentAt(p);
+    vec4 original = groupMask(id, uGroup);
+    if (uRadius > 0.0 && dot(abs(mask - original), vec4(1.0)) > 0.05) {
+      mask = mix(mask, original, ribbonAt(p, id));
     }
     gl_FragColor = mask;
   }
@@ -150,7 +183,10 @@ const batchFragment = /* glsl */ `
       }
       if (total > 0.0) {
         float coat = uEdgeTexture * smoothstep(0.03, 0.3, total) * smoothstep(0.04, 0.25, edge);
-        alpha = mix(alpha, paint / total, coat);
+        float paintedAlpha = mix(alpha, paint / total, coat);
+        // An edge coat may feather outward, but must not punch through a
+        // loaded pigment body or lay opaque neighboring dabs across a ribbon.
+        alpha = clamp(paintedAlpha, alpha * 0.92, min(1.0, alpha + 0.22));
         // A slight loaded-pigment ridge, with parallel bristles running along
         // the contour. Its width is bounded by the patch's brush footprint.
         contourInk += coat * smoothstep(0.4, 0.85, mask) * (0.018 + bristles / total * 0.018);
@@ -193,7 +229,7 @@ export class PigmentPatches {
     this.copy = material(`uniform sampler2D tInput; varying vec2 vUv;
       void main() { gl_FragColor = texture2D(tInput, vUv); }`, { tInput: { value: null } });
     this.erode = material(erodeFragment, { ...common, uGroup: { value: 0 } });
-    this.round = material(roundFragment, { uResolution: common.uResolution, uRadius: common.uRadius, tEroded: { value: null } });
+    this.round = material(roundFragment, { ...common, uGroup: { value: 0 }, tEroded: { value: null } });
     this.underpaint = material(underpaintFragment, { ...common, uPalette: { value: this.palette } });
     this.paint = material(batchFragment, {
       tMask: { value: null }, tStroke: { value: stroke }, tBrush: { value: brush },
@@ -297,6 +333,7 @@ export class PigmentPatches {
     for (let group = 0; group < Math.ceil(this.batches.length / 4); group++) {
       this.erode.uniforms.uGroup.value = group;
       draw(this.erode, this.eroded[group]);
+      this.round.uniforms.uGroup.value = group;
       this.round.uniforms.tEroded.value = this.eroded[group].texture;
       draw(this.round, this.masks[group]);
     }
