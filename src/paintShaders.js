@@ -354,9 +354,15 @@ export const lightingLayerFragment = /* glsl */ `
           // It holds a broad value across the mark instead of reproducing every
           // local wash gradient. Bound the difference to keep real light dominant.
           float batchCoverage = clamp(frame.z, max(0.0, localCoverage - 0.14), min(1.0, localCoverage + 0.14));
+          // Paint is loaded at one tip and spent along the stroke's long axis.
+          // Keep this coordinate independent of width, the bend, and screen
+          // orientation. Different marks can be pulled in opposite directions.
+          float travel = smoothstep(0.16, 0.84, uv.y);
+          if (hash(markId + uSeed + 613.0) > 0.5) travel = 1.0 - travel;
+          float tipLoad = mix(1.1, 0.88, travel);
           float load = 0.9 + random * 0.2;
-          float alpha = clamp(mix(localCoverage, batchCoverage, 0.6) * surface * uOpacity * load, 0.0, 1.0);
-          vec3 ink = pigment * uTint * (0.97 + hash(markId + 271.0) * 0.06);
+          float alpha = clamp(batchCoverage * surface * uOpacity * load * tipLoad, 0.0, 1.0);
+          vec3 ink = pigment * uTint * (0.97 + hash(markId + 271.0) * 0.06) * mix(0.97, 1.03, travel);
           // Ordered overlapping coats retain readable marks and calm interiors.
           // A mark cannot invent shading where the measured field is clear.
           coat = mix(coat, vec4(ink * alpha, alpha), impression * 0.9);

@@ -19,10 +19,19 @@ try {
   painter.setLayerOptions('occlusion', { pattern: 'brush', opacity: 0.7, spill: 0, blockSize: 48, strokeLength: 48, brushSize: 1.6, textureStrength: 2 });
   painter.render(scene, camera); const brush = read(layer.target), base = read(painter.paint), ao = read(painter.lighting.occlusion);
   const others = ['castShadow','tonalShadow','highlight'].map(n => read(painter.getLayer(n).target));
-  let across=0, along=0;
-  for(let y=20;y<size-21;y++)for(let x=20;x<size-21;x++) {const i=(y*size+x)*4+3; across+=Math.abs(brush[i]-brush[i+4]);along+=Math.abs(brush[i]-brush[i+size*4]);}
+  let across=0, along=0, acrossEdges=0, alongEdges=0;
+  for(let y=20;y<size-21;y++)for(let x=20;x<size-21;x++) {
+    const i=(y*size+x)*4+3;
+    across+=Math.abs(brush[i]-brush[i+4]);
+    along+=Math.abs(brush[i]-brush[i+size*4]);
+    acrossEdges+=Math.abs(brush[i-4]-2*brush[i]+brush[i+4]);
+    alongEdges+=Math.abs(brush[i-size*4]-2*brush[i]+brush[i+size*4]);
+  }
   const directionalRatio = across / Math.max(along,1);
-  assert(directionalRatio > 1.25, `New marks are not elongated strokes: ${directionalRatio}`);
+  // Longitudinal paint-load variation deliberately raises the along-axis
+  // first derivative. Edge curvature isolates the elongated footprint.
+  const footprintRatio = acrossEdges / Math.max(alongEdges, 1);
+  assert(footprintRatio > 1.25, `New marks are not elongated strokes: ${footprintRatio}`);
   painter.render(scene,camera); assert(equal(brush,read(layer.target)), 'Brush pattern swims at rest');
   const densities = {};
   for (const strokeDensity of [0, 0.25, 3]) {
@@ -47,6 +56,6 @@ try {
   painter.setLayerOptions('occlusion',{seed:71});painter.render(scene,camera);
   assert(difference(brush,read(layer.target))>0.15,'Brush seed does not vary mark placement/load');
   assert(errors.length===0,`Shader compilation failed: ${errors.join('; ')}`);
-  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({directionalRatio,brushVsBlocks,brushVsCells,sparseCoverage,denseCoverage,densityPreservesSizeAndOpacity:true,stableAtRest:true,reversibleModes:true,separateLayers:true,baseAndPhysicalAOUnchanged:true},null,2)}`;
+  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({directionalRatio,footprintRatio,brushVsBlocks,brushVsCells,sparseCoverage,denseCoverage,densityPreservesSizeAndOpacity:true,stableAtRest:true,reversibleModes:true,separateLayers:true,baseAndPhysicalAOUnchanged:true},null,2)}`;
 } catch(error) {document.body.dataset.status='failed';document.querySelector('#results').textContent=`FAIL: ${error.message}`;console.error(error);}
 finally{painter.dispose();field.dispose();mesh.geometry.dispose();material.dispose();renderer.dispose();}
