@@ -10,9 +10,9 @@ import { BevelValues } from './BevelValues.js';
 import { ContourResolve } from './ContourResolve.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3 },
-  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1 },
-  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1 },
+  occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3, pattern: 'brush' },
+  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1, pattern: 'blocks' },
+  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1, pattern: 'blocks' },
   highlight: { opacity: 0.75, brushSize: 1.2, spill: 0, tint: '#fff1d5', seed: 173, enabled: false, strokeWidth: 8, reflectionStrength: 1.8, matteStrength: 0.35, bounceStrength: 0.6 },
 };
 
@@ -110,6 +110,7 @@ export class PainterlyRenderer {
         uSeed: { value: settings.seed },
         uBlockSize: { value: settings.blockSize ?? 36 },
         uStrokeBlend: { value: settings.strokeBlend ?? 1 },
+        uPattern: { value: { brush: 0, blocks: 1, cells: 2 }[settings.pattern] ?? 1 },
         uTextureStrength: { value: settings.textureStrength ?? 1 },
         uEdgeWidth: { value: settings.edgeWidth ?? 0 },
         uEdgeStrength: { value: settings.edgeStrength ?? 0 },
@@ -217,6 +218,7 @@ export class PainterlyRenderer {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
       if (key === 'tint') layer.settings.tint = value;
+      if (key === 'pattern' && ['brush', 'blocks', 'cells'].includes(value)) layer.settings.pattern = value;
     }
     const s = layer.settings;
     layer.material.uniforms.uOpacity.value = s.enabled ? s.opacity : 0;
@@ -225,6 +227,7 @@ export class PainterlyRenderer {
     layer.material.uniforms.uSeed.value = s.seed;
     layer.material.uniforms.uBlockSize.value = s.blockSize ?? 36;
     layer.material.uniforms.uStrokeBlend.value = s.strokeBlend ?? 1;
+    layer.material.uniforms.uPattern.value = { brush: 0, blocks: 1, cells: 2 }[s.pattern] ?? 1;
     layer.material.uniforms.uTextureStrength.value = s.textureStrength ?? 1;
     layer.material.uniforms.uEdgeWidth.value = s.edgeWidth ?? 0;
     layer.material.uniforms.uEdgeStrength.value = s.edgeStrength ?? 0;
@@ -289,7 +292,9 @@ export class PainterlyRenderer {
       layer.cleared = false;
       // Specular/matte highlights retain their exact local visibility gate;
       // coverage reconstruction belongs to the broad shadow coats here.
-      const resolve = this.strokeContours.enabled && layer !== this.layers.highlight;
+      const hardCells = layer.settings.pattern === 'cells'
+        || (layer.settings.pattern === 'blocks' && layer.settings.strokeBlend === 0);
+      const resolve = this.strokeContours.enabled && layer !== this.layers.highlight && !hardCells;
       layer.material.uniforms.uPremultipliedOutput.value = resolve;
       renderer.setRenderTarget(resolve ? this.rawStroke : layer.target);
       this.quad.material = layer.material;

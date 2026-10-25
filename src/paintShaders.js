@@ -111,6 +111,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uSeed;
   uniform float uBlockSize;
   uniform float uStrokeBlend;
+  uniform int uPattern;
   uniform float uTextureStrength;
   uniform float uEdgeWidth;
   uniform float uEdgeStrength;
@@ -307,6 +308,47 @@ export const lightingLayerFragment = /* glsl */ `
   }
   #endif
 
+  // Staggered, finite flat-brush marks. No nearest-site selection and no
+  // block-averaged lighting: each mark follows the actual shading contour.
+  vec4 brushCoats(vec2 p, vec2 receiverUv, vec3 pigment, float underAlpha) {
+    if (underAlpha <= 0.00001) return vec4(0.0);
+    vec4 coat = vec4(pigment * uTint * underAlpha, underAlpha);
+    float spacing = max(8.0, uBlockSize * 0.4);
+    vec2 grid = floor(p / spacing);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      float row = grid.y + float(y);
+      float stagger = mod(row, 2.0) * 0.5;
+      vec2 id = vec2(floor(p.x / spacing - stagger) + float(x), row);
+      vec2 jitter = vec2(hash(id + uSeed), hash(id + uSeed + 43.0)) - 0.5;
+      vec2 site = (id + vec2(0.5 + stagger, 0.5) + jitter * 0.3) * spacing;
+      vec2 delta = p - site;
+      float random = hash(id + uSeed + 157.0);
+      float strokeLength = max(20.0, uBlockSize * (0.8 + random * 0.5));
+      float strokeWidth = max(6.0, uBlockSize * 0.17 * uBrushSize * (0.85 + hash(id + 83.0) * 0.3));
+      // The stamp's painted body occupies only the middle 65% of its canvas.
+      // This rejection also bounds the work to the nine relevant neighbors.
+      if (length(delta) < max(strokeLength, strokeWidth) * 0.42) {
+        vec3 frame = contourFrame(site, receiverUv, max(6.0, uBlockSize * 0.22));
+        float angle = length(frame.xy) > 0.025 ? atan(frame.y, frame.x) : 0.08;
+        angle += (hash(id + 119.0) - 0.5) * 0.14;
+        vec2 across = vec2(cos(angle), sin(angle));
+        vec2 along = vec2(-across.y, across.x);
+        vec2 uv = vec2(dot(delta, across) / strokeWidth, dot(delta, along) / strokeLength) + 0.5;
+        // A slight bend gives the stroke a hand-drawn path; its bristle edge
+        // and rounded, loaded ends still come from the flat-brush stamp.
+        uv.x += sin(clamp(uv.y, 0.0, 1.0) * 3.14159265) * (random - 0.5) * 0.16;
+        float impression = texture2D(tStrokeStamp, uv).a;
+        float load = 0.9 + random * 0.17;
+        float alpha = clamp(underAlpha * load, 0.0, 1.0);
+        vec3 ink = pigment * uTint * (0.97 + hash(id + 271.0) * 0.06);
+        // Ordered overlapping coats retain readable marks and calm interiors.
+        // A mark cannot invent shading where the measured field is clear.
+        coat = mix(coat, vec4(ink * alpha, alpha), impression * 0.72);
+      }
+    }
+    return coat;
+  }
+
   void main() {
     vec2 p = vUv * uResolution;
     vec2 phase = vec2(uSeed * 13.0, uSeed * 29.0);
@@ -337,9 +379,10 @@ export const lightingLayerFragment = /* glsl */ `
       float surface = smoothstep(0.4, 0.9, texture2D(tAlbedo, receiverUv).a);
       float hardAlpha = 0.0;
       vec3 hardInk = vec3(0.0);
+      float blockBlend = uPattern == 2 ? 0.0 : uStrokeBlend;
       // Retain the simplified block guide at overlap=0 for inspection. The
       // default overlapping treatment never clips paint at a Voronoi border.
-      if (uStrokeBlend < 1.0) {
+      if (uPattern != 0 && blockBlend < 1.0) {
         float nearest = 1e20;
         vec2 id = grid;
         vec2 site = p;
@@ -362,7 +405,7 @@ export const lightingLayerFragment = /* glsl */ `
 
       vec4 painted = vec4(0.0);
       float paintWeight = 0.0;
-      if (uStrokeBlend > 0.0 && surface > 0.0) {
+      if (uPattern != 0 && blockBlend > 0.0 && surface > 0.0) {
         // Blend the pigment carried by overlapping loaded brushes. Normalize
         // their shared coverage so a flat shadow stays one calm color mass,
         // instead of becoming darker at every arbitrary stamp intersection.
@@ -401,7 +444,9 @@ export const lightingLayerFragment = /* glsl */ `
       float underAlpha = strongest * surface * uOpacity;
       vec4 underpaint = vec4(pigment * uTint * underAlpha, underAlpha);
       painted = mix(underpaint, painted, smoothstep(0.05, 0.35, paintWeight));
-      vec4 result = mix(vec4(hardInk * hardAlpha, hardAlpha), painted, uStrokeBlend);
+      vec4 result;
+      if (uPattern == 0) result = brushCoats(p, receiverUv, pigment, underAlpha);
+      else result = mix(vec4(hardInk * hardAlpha, hardAlpha), painted, blockBlend);
       float alpha = result.a;
       // Keep pigment in fully transparent texels too, so upsampling an
       // unpremultiplied layer cannot pull black fringes into dry-brush edges.
