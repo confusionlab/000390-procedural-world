@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { screenVertex } from './paintShaders.js';
+import { ContourResolve } from './ContourResolve.js';
 
 const MAX_PIGMENTS = 24;
 const shared = /* glsl */ `
@@ -211,6 +212,8 @@ export class PigmentPatches {
     this.ids.texture.name = 'Screen-space pigment identities';
     this.eroded = Array.from({ length: 6 }, () => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }));
     this.masks = this.eroded.map(target => target.clone());
+    this.rounded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.contours = new ContourResolve({ packedMasks: true });
     this.masks.forEach((target, i) => { target.texture.name = `Rounded pigment masks ${i * 4}–${i * 4 + 3}`; });
     this.sample = new THREE.WebGLRenderTarget(32, 32, { depthBuffer: false });
     this.paletteDirty = true;
@@ -315,7 +318,7 @@ export class PigmentPatches {
   setSize(width, height, pixelRatio = 1) {
     this.resolution.set(width, height);
     this.round.uniforms.uPixelSize.value = 1 / pixelRatio;
-    for (const target of [this.ids, ...this.eroded, ...this.masks]) target.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio));
+    for (const target of [this.ids, this.rounded, ...this.eroded, ...this.masks]) target.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio));
   }
 
   getBatch(index) {
@@ -338,7 +341,10 @@ export class PigmentPatches {
       draw(this.erode, this.eroded[group]);
       this.round.uniforms.uGroup.value = group;
       this.round.uniforms.tEroded.value = this.eroded[group].texture;
-      draw(this.round, this.masks[group]);
+      if (this.settings.width > 0 && this.contours.enabled) {
+        draw(this.round, this.rounded);
+        this.contours.render(renderer, this.rounded.texture, this.masks[group]);
+      } else draw(this.round, this.masks[group]);
     }
     draw(this.underpaint, output);
     // Real ordered pigment passes, dark to light. Every disconnected region
@@ -356,7 +362,8 @@ export class PigmentPatches {
   }
 
   dispose() {
-    [this.ids, this.sample, ...this.eroded, ...this.masks].forEach(target => target.dispose());
+    [this.ids, this.sample, this.rounded, ...this.eroded, ...this.masks].forEach(target => target.dispose());
+    this.contours.dispose();
     [this.classify, this.copy, this.erode, this.round, this.underpaint, this.paint].forEach(material => material.dispose());
     this.quad.dispose();
   }

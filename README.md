@@ -29,6 +29,14 @@ Disabled/zero-opacity overlays are cleared once and skip their brush shader. Hig
 
 `/tests/paint-performance.html` checks softened coarse diagonals, no color overshoot or changed flat interiors, bounded paint sizes, CSS brush coordinates, skipped inactive transport, and correct enable/disable behavior. It measures buffer work, not phone FPS.
 
+## Reconstructing mask contours
+
+`src/ContourResolve.js` removes staircase kinks inside the paint pipeline at the existing coarse resolution. A structure tensor estimates the local coverage contour, then samples along its tangent. Flat interiors stay unchanged. Packed pigment masks are resolved after morphological rounding and before the bristle coat; each channel remains an independent membership field, never a blended numeric pigment ID. Opposing-edge detection protects thin trim strips from being erased or broken.
+
+AO, cast-shadow and tonal-shadow coats each receive their own coverage resolve, before compositing. Their raw scratch target stores premultiplied color before any bilinear reads, then the resolved editable RGBA layer is unpremultiplied again. This prevents hidden transparent colors from creating fringes. Specular/matte highlights retain their exact physical visibility gate. Base pigment classification never includes AO, and each lighting layer remains independent. Paint resolution, lighting sample counts, palette, and saved brush settings are unchanged; this adds one coarse pass per pigment-mask group and active shadow layer, using two reusable scratch targets.
+
+`/tests/contour-resolve.html` measures staircase variation on a shallow diagonal at unchanged 128×96 resolution, checks complementary pigment boundaries and unchanged flat channels, and checks stroke color at partially transparent edges. `/tests/pigment-lines.html` checks that thin ribbons remain connected in either paint order and orientation.
+
 ## Softened furniture edges
 
 Cabinet bodies, shaker frames, handles, pantry panels, the bench, and the small worktops use dimensioned, flat chamfer faces. The default width is 22 mm, capped at 30% of the thinnest dimension for narrow trim. Matching pieces share geometry, and their dimensions are baked in so the bevel is not stretched by scaling. The U-shaped countertop has a 22 mm extruded edge bevel while retaining its 65 mm slab thickness and top sink opening. Walls, floor planks, and blinds retain their original geometry.

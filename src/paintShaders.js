@@ -114,6 +114,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uTextureStrength;
   uniform float uEdgeWidth;
   uniform float uEdgeStrength;
+  uniform bool uPremultipliedOutput;
   uniform vec3 uTint;
   varying vec2 vUv;
   ${brushHelpers}
@@ -421,7 +422,7 @@ export const lightingLayerFragment = /* glsl */ `
       if (combinedAlpha > 0.00001) ink = combined / combinedAlpha;
       alpha = combinedAlpha;
     #endif
-    gl_FragColor = vec4(ink, alpha);
+    gl_FragColor = vec4(uPremultipliedOutput ? ink * alpha : ink, alpha);
   }
 `;
 

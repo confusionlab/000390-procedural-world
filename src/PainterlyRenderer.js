@@ -7,6 +7,7 @@ import { PigmentPatches } from './PigmentPatches.js';
 import { highlightGuideFragment, highlightStrokeFragment } from './HighlightStrokes.js';
 import { HighlightTransport } from './HighlightTransport.js';
 import { BevelValues } from './BevelValues.js';
+import { ContourResolve } from './ContourResolve.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
   occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3 },
@@ -32,6 +33,8 @@ export class PainterlyRenderer {
     this.paint.texture.name = 'Flat paint and lighting bands';
     this.lighting = new LightingBuffers(scene);
     this.bevelValues = new BevelValues();
+    this.strokeContours = new ContourResolve();
+    this.rawStroke = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
 
     // Geometry is shared. Only the unlit material cache is new; no mesh UVs,
     // normal maps, material textures, or model changes are needed by the effect.
@@ -110,6 +113,7 @@ export class PainterlyRenderer {
         uTextureStrength: { value: settings.textureStrength ?? 1 },
         uEdgeWidth: { value: settings.edgeWidth ?? 0 },
         uEdgeStrength: { value: settings.edgeStrength ?? 0 },
+        uPremultipliedOutput: { value: false },
         uStrokeWidth: { value: settings.strokeWidth ?? 8 },
         uReflectionStrength: { value: settings.reflectionStrength ?? 0 },
         uMatteStrength: { value: settings.matteStrength ?? 0 },
@@ -169,6 +173,7 @@ export class PainterlyRenderer {
     }
     for (const layer of Object.values(this.layers)) { layer.target.setSize(w, h); layer.cleared = false; }
     this.presentation.setSize(w, h);
+    this.rawStroke.setSize(w, h);
     this.present.uniforms.uPaintResolution.value.set(w, h);
     this.lighting.setSize(width, height, ratio);
     this.patchedBase.setSize(Math.round(width * ratio), Math.round(height * ratio));
@@ -282,9 +287,14 @@ export class PainterlyRenderer {
         continue;
       }
       layer.cleared = false;
-      renderer.setRenderTarget(layer.target);
+      // Specular/matte highlights retain their exact local visibility gate;
+      // coverage reconstruction belongs to the broad shadow coats here.
+      const resolve = this.strokeContours.enabled && layer !== this.layers.highlight;
+      layer.material.uniforms.uPremultipliedOutput.value = resolve;
+      renderer.setRenderTarget(resolve ? this.rawStroke : layer.target);
       this.quad.material = layer.material;
       this.quad.render(renderer);
+      if (resolve) this.strokeContours.render(renderer, this.rawStroke.texture, layer.target);
     }
     const reconstruct = this.paintPixelRatio < this.renderer.getPixelRatio();
     renderer.setRenderTarget(reconstruct ? this.presentation : null);
@@ -305,6 +315,8 @@ export class PainterlyRenderer {
     this.composite.dispose();
     this.presentation.dispose();
     this.present.dispose();
+    this.rawStroke.dispose();
+    this.strokeContours.dispose();
     this.lighting.dispose();
     this.bevelValues.dispose();
     this.highlightTransport.dispose();
