@@ -14,6 +14,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid #53674d; outline-offs
 .wordmark { display: flex; align-items: center; gap: 13px; color: inherit; font-size: 10px; font-weight: 600; letter-spacing: 1.9px; text-decoration: none; pointer-events: auto; }
 .brand-symbol { font-family: 'Libre Caslon Display', Georgia, serif; font-size: 31px; font-weight: 400; letter-spacing: -2px; line-height: 1; padding-bottom: 5px; }
 .edition { font-size: 9px; letter-spacing: 1.8px; color: #777d72; }
+.paint-toolbar { position: absolute; right: 42px; top: 103px; z-index: 2; }
+.paint-buttons { display: flex; justify-content: flex-end; }
+.paint-buttons button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border: 1px solid #b3b5a34d; background: #f6f4edeb; font-size: 10px; }
+.paint-buttons button:hover { background: #fffdf5; }
+#paint-toggle { padding: 0 12px; border-radius: 7px 0 0 7px; }
+#paint-toggle[aria-pressed="true"] { color: #4b5a44; }
+#paint-settings { border-left: 0; border-radius: 0 7px 7px 0; width: 35px; }
+.paint-toolbar svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+#paint-panel { width: 218px; margin-top: 9px; background: #faf8f1f5; border: 1px solid #b3b5a34d; border-radius: 9px; padding: 17px; box-shadow: 0 6px 20px #383e2f0d; backdrop-filter: blur(14px); }
+.paint-panel-title { margin: 0 0 18px; font-family: 'Libre Caslon Display', Georgia, serif; font-size: 21px; }
+#paint-controls { border: 0; padding: 0; margin: 0; }
+#paint-controls label { display: grid; grid-template-columns: 1fr auto; gap: 9px; margin-top: 16px; font-size: 10px; }
+#paint-controls label:first-child { margin-top: 0; }
+#paint-controls output { color: #85877c; font-variant-numeric: tabular-nums; }
+#paint-controls input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #59664e; cursor: pointer; }
+#paint-controls:disabled { opacity: .4; }
 .caption { position: absolute; left: 44px; top: 133px; pointer-events: none; }
 .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 8px; font-weight: 500; letter-spacing: 1.7px; color: #797e71; margin: 0 0 17px; }
 .eyebrow > span { width: 5px; height: 5px; border-radius: 50%; background: #788567; }
@@ -39,6 +55,8 @@ h1 { font-family: 'Libre Caslon Display', Georgia, serif; font-size: clamp(38px,
   .wordmark { font-size: 8px; letter-spacing: 1.4px; gap: 10px; }
   .brand-symbol { font-size: 28px; }
   .edition { font-size: 7px; letter-spacing: 1px; }
+  .paint-toolbar { top: 214px; right: 24px; }
+  .paint-buttons button { height: 38px; font-size: 9px; }
   .caption { top: 102px; left: 25px; }
   .eyebrow { font-size: 7px; margin-bottom: 12px; }
   h1 { font-size: 44px; }

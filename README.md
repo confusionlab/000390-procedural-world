@@ -20,3 +20,16 @@ pnpm preview   # Serve the production build locally
 ```
 
 The scene is in `src/main.js`, the page styles are in `src/style.css`, and the minimal HTML interface is in `index.html`. There are no downloaded 3D models or texture assets. Google Fonts supplies the optional page typography; local serif and sans-serif fonts provide fallbacks. The renderer rests while the camera is still and respects reduced-motion preferences for camera transitions.
+
+## Screen-space paint
+
+The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust value steps (3–6, default 4), brush size, and stroke spill (0–4 CSS pixels, default 1.8).
+
+`src/PainterlyRenderer.js` renders the lit scene and an unlit color/silhouette buffer, then applies two full-screen passes from `src/paintShaders.js`:
+
+1. The pigment pass groups colors into paint families and flattens illumination to a few value bands. Each pigment/band uses the same screen-aligned brush field; wood, plaster, chalk, and dark paint have different mark directions and seeds.
+2. The stroke pass lays cool shadows and warm highlights over that base. It expands their masks slightly with rough, offset samples, letting the strokes cross tonal edges and silhouettes.
+
+`src/brushAtlas.js` generates the overlapping brush marks once with a fixed seed. Its four-channel atlas is sampled in screen coordinates, never on model UVs. There is no time-varying noise: the paint stays still at rest while the scene moves beneath it during orbit. The offscreen buffers are capped at 1.5× CSS resolution, and the original render skips the paint passes entirely.
+
+With the dev server running, open http://localhost:3900/tests/painterly.html for GPU checks of shader compilation, value-band counts, stable screen-space texture, distinct pigment patterns, and bounded highlight/shadow spill. The test page is not included in the production build.

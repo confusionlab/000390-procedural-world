@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { PainterlyRenderer } from './PainterlyRenderer.js';
 import './style.css';
 
 const host = document.querySelector('#scene');
@@ -298,6 +299,7 @@ function createWorld() {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.25;
   ground.receiveShadow = true;
+  ground.userData.paintGround = true;
   scene.add(ground);
 
   const ambient = new THREE.HemisphereLight('#fff8e9', '#b8b7a6', 2.3);
@@ -320,6 +322,8 @@ function createWorld() {
   const fill = new THREE.DirectionalLight('#eef4f0', 0.9);
   fill.position.set(-5, 6, 3);
   scene.add(fill);
+
+  const painter = new PainterlyRenderer(renderer, scene);
 
   // Render only while the view is changing. A still room needs no idle GPU work.
   let animationFrame = 0;
@@ -344,8 +348,7 @@ function createWorld() {
       if (progress === 1) transition = null;
     }
     const moved = controls.update();
-    renderer.render(scene, camera);
-    renderer.shadowMap.autoUpdate = false;
+    painter.render(scene, camera);
     if (moved || transition) requestRender();
   }
 
@@ -378,12 +381,48 @@ function createWorld() {
   });
   document.querySelector('#reset-view').addEventListener('click', () => setView('perspective'));
 
+  const paintToggle = document.querySelector('#paint-toggle');
+  paintToggle.addEventListener('click', () => {
+    painter.enabled = !painter.enabled;
+    paintToggle.setAttribute('aria-pressed', String(painter.enabled));
+    paintToggle.querySelector('span').textContent = painter.enabled ? 'Painterly' : 'Original';
+    document.querySelector('#paint-controls').disabled = !painter.enabled;
+    requestRender();
+  });
+  const settingsButton = document.querySelector('#paint-settings');
+  const settingsPanel = document.querySelector('#paint-panel');
+  function closeSettings() {
+    settingsPanel.hidden = true;
+    settingsButton.setAttribute('aria-expanded', 'false');
+  }
+  settingsButton.addEventListener('click', () => {
+    settingsPanel.hidden = !settingsPanel.hidden;
+    settingsButton.setAttribute('aria-expanded', String(!settingsPanel.hidden));
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!event.target.closest('.paint-toolbar')) closeSettings();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !settingsPanel.hidden) {
+      closeSettings();
+      settingsButton.focus();
+    }
+  });
+  document.querySelectorAll('[data-paint-option]').forEach(input => {
+    input.addEventListener('input', () => {
+      painter.setOptions({ [input.dataset.paintOption]: Number(input.value) });
+      input.parentElement.querySelector('output').value = input.value;
+      requestRender();
+    });
+  });
+
   let lastNarrow = null;
   function resize() {
     const { clientWidth: width, clientHeight: height } = host;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height);
+    painter.setSize(width, height);
     const narrow = width / height < 0.9;
     if (lastNarrow !== narrow) setView(selectedView, false);
     lastNarrow = narrow;

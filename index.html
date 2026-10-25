@@ -16,6 +16,32 @@
         <span class="edition">SPATIAL STUDY / 001</span>
       </header>
 
+      <div class="paint-toolbar">
+        <div class="paint-buttons">
+          <button type="button" id="paint-toggle" aria-pressed="true" title="Compare with the original render">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 12 7-9 3 2-8 8 M8 12c-4-2-2 5-6 5 5 2 8-1 7-4" /></svg>
+            <span>Painterly</span>
+          </button>
+          <button type="button" id="paint-settings" aria-label="Paint settings" aria-expanded="false" aria-controls="paint-panel" title="Paint settings">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h14 M3 14h14 M7 3v6 M13 11v6" /></svg>
+          </button>
+        </div>
+        <div id="paint-panel" hidden>
+          <p class="paint-panel-title">The paint treatment</p>
+          <fieldset id="paint-controls">
+            <label for="paint-steps">Value steps <output for="paint-steps">4</output>
+              <input id="paint-steps" data-paint-option="steps" type="range" min="3" max="6" step="1" value="4" />
+            </label>
+            <label for="brush-size">Brush size <output for="brush-size">1</output>
+              <input id="brush-size" data-paint-option="brushSize" type="range" min="0.5" max="2" step="0.1" value="1" />
+            </label>
+            <label for="stroke-spill">Stroke spill <output for="stroke-spill">1.8</output>
+              <input id="stroke-spill" data-paint-option="spill" type="range" min="0" max="4" step="0.1" value="1.8" />
+            </label>
+          </fieldset>
+        </div>
+      </div>
+
       <section class="caption" aria-labelledby="scene-title">
         <p class="eyebrow"><span></span> A STUDY IN EVERYDAY SPACES</p>
         <h1 id="scene-title">A quiet corner.</h1>
