@@ -29,14 +29,49 @@
         <div id="paint-panel" hidden>
           <p class="paint-panel-title">The paint treatment</p>
           <fieldset id="paint-controls">
+            <p class="paint-group-title">Base paint</p>
             <label for="paint-steps">Value steps <output for="paint-steps">4</output>
               <input id="paint-steps" data-paint-option="steps" type="range" min="3" max="6" step="1" value="4" />
             </label>
             <label for="brush-size">Brush size <output for="brush-size">1</output>
               <input id="brush-size" data-paint-option="brushSize" type="range" min="0.5" max="2" step="0.1" value="1" />
             </label>
-            <label for="stroke-spill">Stroke spill <output for="stroke-spill">1.8</output>
-              <input id="stroke-spill" data-paint-option="spill" type="range" min="0" max="4" step="0.1" value="1.8" />
+            <p class="paint-group-title paint-divider">Lighting strokes</p>
+            <label for="layer-preview">Preview
+              <select id="layer-preview">
+                <option value="composite">All layers</option>
+                <option value="base">Base paint only</option>
+                <option value="occlusion">Corner / contact strokes</option>
+                <option value="castShadow">Cast shadow strokes</option>
+                <option value="tonalShadow">Tonal shadow strokes</option>
+                <option value="highlight">Highlight strokes</option>
+              </select>
+            </label>
+            <label for="lighting-layer">Adjust layer
+              <select id="lighting-layer">
+                <option value="occlusion">Corners &amp; contact</option>
+                <option value="castShadow">Cast shadows</option>
+                <option value="tonalShadow">Tonal shadows</option>
+                <option value="highlight">Highlights</option>
+              </select>
+            </label>
+            <label class="paint-check" for="layer-enabled">Layer enabled
+              <input id="layer-enabled" type="checkbox" checked />
+            </label>
+            <label for="layer-opacity">Opacity <output for="layer-opacity">0.85</output>
+              <input id="layer-opacity" data-layer-option="opacity" type="range" min="0" max="1" step="0.01" value="0.85" />
+            </label>
+            <label for="layer-brush">Layer brush size <output for="layer-brush">0.85</output>
+              <input id="layer-brush" data-layer-option="brushSize" type="range" min="0.4" max="3" step="0.05" value="0.85" />
+            </label>
+            <label for="layer-spill">Edge spill <output for="layer-spill">0.7</output>
+              <input id="layer-spill" data-layer-option="spill" type="range" min="0" max="4" step="0.1" value="0.7" />
+            </label>
+            <label id="ao-radius-row" for="ao-radius">Contact reach <output for="ao-radius">0.45</output>
+              <input id="ao-radius" data-layer-option="radius" type="range" min="0.05" max="1.2" step="0.05" value="0.45" />
+            </label>
+            <label class="paint-color" for="layer-tint">Stroke color
+              <input id="layer-tint" type="color" value="#586579" />
             </label>
           </fieldset>
         </div>

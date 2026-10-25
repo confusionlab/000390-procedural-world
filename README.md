@@ -23,16 +23,37 @@ The scene is in `src/main.js`, the page styles are in `src/style.css`, and the m
 
 ## Screen-space paint
 
-The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust value steps (3–6, default 4), brush size, and stroke spill (0–4 CSS pixels, default 1.8).
+The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer on paper. Corners/contact also has a contact-reach control in scene meters.
 
-`src/PainterlyRenderer.js` renders the lit scene and an unlit color/silhouette buffer, then applies two full-screen passes from `src/paintShaders.js`:
+`src/PainterlyRenderer.js` keeps these stages separate:
 
-1. The pigment pass groups colors into paint families and flattens illumination to a few value bands. Each pigment/band uses the same screen-aligned brush field; wood, plaster, chalk, and dark paint have different mark directions and seeds.
-2. The stroke pass lays cool shadows and warm highlights over that base. It expands their masks slightly with rough, offset samples, letting the strokes cross tonal edges and silhouettes.
+1. A lit scene buffer and unlit color/silhouette buffer supply the base pigment pass. It groups colors into paint families and flattens illumination to a few value bands. Wood, plaster, chalk, and dark paint have different screen-aligned mark fields.
+2. `src/LightingBuffers.js` measures view normals, depth, and directional-light shadow-map coverage. Three.js's GTAO shader estimates occlusion from visible geometry; a depth/normal-aware Poisson pass denoises it. A continuous AO-only floor proxy prevents tiny plank gaps from producing sub-pixel noise. The visible floor geometry is retained for the actual scene and its sun shadows.
+3. Four independent RGBA render targets hold **corner/contact**, **cast shadow**, **tonal shadow**, and **highlight** strokes. Each has its own opacity, tint, brush scale, spill, and fixed seed. Occlusion becomes stepped batches of brush coverage instead of a smooth black multiplication over the finished image.
+4. A final compositor lays those buffers over the base paint. Disabling all stroke layers recovers the base exactly. The base retains the room's original quantized 3D lighting; added shading and highlight strokes are separate overlays.
 
-`src/brushAtlas.js` generates the overlapping brush marks once with a fixed seed. Its four-channel atlas is sampled in screen coordinates, never on model UVs. There is no time-varying noise: the paint stays still at rest while the scene moves beneath it during orbit. The offscreen buffers are capped at 1.5× CSS resolution, and the original render skips the paint passes entirely.
+`src/brushAtlas.js` generates the overlapping brush marks once with a fixed seed. Its four-channel atlas is sampled in screen coordinates, never on model UVs. There is no time-varying noise. Base paint buffers are capped at 1.5× CSS resolution, stroke layers use CSS resolution, and AO uses half CSS resolution capped at 960×640. The original render skips the paint and AO passes entirely. Rendering still rests when the camera and settings are still.
+
+This is screen-space ambient occlusion and existing shadow-map lighting, not full ray tracing or global illumination. AO can account for surfaces present in the current depth/normal view; it cannot trace hidden or offscreen geometry. The ceiling and window shadow maps still work independently of this limitation.
+
+### Targeting layers in code
+
+```js
+painter.setLayerOptions('occlusion', {
+  opacity: 0.75, brushSize: 1.2, spill: 0.7,
+  tint: '#586579', seed: 41, radius: 0.45, enabled: true,
+});
+const { texture, target, maskTexture, maskChannel, material, settings } = painter.getLayer('occlusion');
+// texture/target: unpremultiplied RGBA strokes, separate from the base and all other layers.
+// material: this layer's shader; attach later targeted effects/uniforms here.
+painter.setLayerView('occlusion'); // 'composite', 'base', or any lighting layer key
+```
+
+Layer keys are `occlusion`, `castShadow`, `tonalShadow`, and `highlight`. Opacity is 0–1, brush size 0.4–3, spill 0–4 CSS pixels, seed 0–10000, and contact radius 0.05–1.2 scene meters. Each layer stores its own settings. The AO measurement texture stores visibility in red (invert it for occlusion); the geometry texture stores weighted cast-shadow coverage in alpha. Tonal shadow/highlight masks derive independently from the base buffer's lighting-band alpha. `getLayer()` exposes each mask reference/channel alongside the painted target, so later effects can target coverage without altering the base pigment pass.
 
 With the dev server running, open http://localhost:3900/tests/painterly.html for GPU checks of shader compilation, value-band counts, stable screen-space texture, distinct pigment patterns, and bounded highlight/shadow spill. The test page is not included in the production build.
+
+http://localhost:3900/tests/lighting-layers.html checks corner/contact occlusion, real cast-shadow coverage, removal of an occluder, unique RGBA targets, parameter/buffer isolation, unchanged base pigment, mask-local compositing, and recovery of the base when every overlay is disabled.
 
 ## Window lighting and ceiling
 

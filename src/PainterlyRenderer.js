@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { createBrushAtlas } from './brushAtlas.js';
-import { screenVertex, pigmentFragment, strokeFragment } from './paintShaders.js';
+import { screenVertex, pigmentFragment, lightingLayerFragment, lightingCompositeFragment } from './paintShaders.js';
+import { LightingBuffers } from './LightingBuffers.js';
+
+export const LIGHTING_LAYER_DEFAULTS = {
+  occlusion: { opacity: 0.85, brushSize: 0.85, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 0.45 },
+  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true },
+  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true },
+  highlight: { opacity: 0.48, brushSize: 1, spill: 1.8, tint: '#ffe8bf', seed: 173, enabled: true },
+};
 
 export class PainterlyRenderer {
   constructor(renderer, scene) {
@@ -15,6 +23,7 @@ export class PainterlyRenderer {
     this.beauty.texture.name = 'Linear lit scene';
     this.albedo.texture.name = 'Unlit pigment and silhouette';
     this.paint.texture.name = 'Flat paint and lighting bands';
+    this.lighting = new LightingBuffers(scene);
 
     // Geometry is shared. Only the unlit material cache is new; no mesh UVs,
     // normal maps, material textures, or model changes are needed by the effect.
@@ -24,7 +33,7 @@ export class PainterlyRenderer {
     this.albedoScene.traverse(object => {
       // Glass is an overlay in the beauty pass. The pigment buffer must see
       // the surfaces behind it, rather than turning the glazing into a wall.
-      if (object.isLight || object.userData.paintGlass) {
+      if (object.isLight || object.userData.paintGlass || object.userData.aoOnly) {
         object.visible = false;
         return;
       }
@@ -62,9 +71,35 @@ export class PainterlyRenderer {
       uSteps: { value: 4 },
       uPaper: { value: scene.background.clone().convertLinearToSRGB() },
     });
-    this.strokes = shader(strokeFragment, {
+    this.layers = {};
+    Object.entries(LIGHTING_LAYER_DEFAULTS).forEach(([name, defaults], index) => {
+      const settings = { ...defaults };
+      const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+      target.texture.name = `${name}: independent RGBA paint strokes`;
+      const material = shader(lightingLayerFragment, {
+        tPaint: { value: this.paint.texture },
+        tOcclusion: { value: this.lighting.occlusion.texture },
+        tGeometry: { value: this.lighting.geometry.texture },
+        uBrushSize: { value: settings.brushSize },
+        uOpacity: { value: settings.opacity },
+        uSpill: { value: settings.spill },
+        uSeed: { value: settings.seed },
+        uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
+      });
+      material.defines = { LAYER_KIND: index };
+      material.name = `${name} strokes`;
+      this.layers[name] = { target, texture: target.texture, material, settings,
+        maskTexture: index === 0 ? this.lighting.occlusion.texture : index === 1 ? this.lighting.geometry.texture : this.paint.texture,
+        maskChannel: index === 0 ? 'r (visibility; invert for occlusion)' : 'a' };
+    });
+    this.composite = shader(lightingCompositeFragment, {
       tPaint: { value: this.paint.texture },
-      uSpill: { value: 1.8 },
+      tOcclusionLayer: { value: this.layers.occlusion.texture },
+      tCastShadowLayer: { value: this.layers.castShadow.texture },
+      tTonalShadowLayer: { value: this.layers.tonalShadow.texture },
+      tHighlightLayer: { value: this.layers.highlight.texture },
+      uPaper: this.pigment.uniforms.uPaper,
+      uView: { value: 0 },
     });
     this.quad = new FullScreenQuad(this.pigment);
   }
@@ -76,12 +111,44 @@ export class PainterlyRenderer {
     for (const target of [this.beauty, this.albedo, this.paint]) {
       target.setSize(Math.round(width * ratio), Math.round(height * ratio));
     }
+    for (const layer of Object.values(this.layers)) layer.target.setSize(Math.round(width), Math.round(height));
+    this.lighting.setSize(width, height);
   }
 
   setOptions({ steps, brushSize, spill }) {
     if (steps !== undefined) this.pigment.uniforms.uSteps.value = steps;
     if (brushSize !== undefined) this.pigment.uniforms.uBrushSize.value = brushSize;
-    if (spill !== undefined) this.strokes.uniforms.uSpill.value = spill;
+    // Keep the original global spill API as a convenience; layer controls use
+    // setLayerOptions so one layer never changes another layer's parameters.
+    if (spill !== undefined) for (const name of Object.keys(this.layers)) this.setLayerOptions(name, { spill });
+  }
+
+  getLayer(name) {
+    if (!this.layers[name]) throw new RangeError(`Unknown lighting layer: ${name}`);
+    return this.layers[name];
+  }
+
+  setLayerOptions(name, options) {
+    const layer = this.getLayer(name);
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.05, 1.2] };
+    for (const [key, value] of Object.entries(options)) {
+      if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
+      if (key === 'enabled') layer.settings.enabled = Boolean(value);
+      if (key === 'tint') layer.settings.tint = value;
+    }
+    const s = layer.settings;
+    layer.material.uniforms.uOpacity.value = s.enabled ? s.opacity : 0;
+    layer.material.uniforms.uBrushSize.value = s.brushSize;
+    layer.material.uniforms.uSpill.value = s.spill;
+    layer.material.uniforms.uSeed.value = s.seed;
+    layer.material.uniforms.uTint.value.set(s.tint).convertLinearToSRGB();
+    if (name === 'occlusion') this.lighting.aoMaterial.uniforms.radius.value = s.radius;
+  }
+
+  setLayerView(name = 'composite') {
+    const names = ['composite', 'base', ...Object.keys(this.layers)];
+    if (!names.includes(name)) throw new RangeError(`Unknown layer view: ${name}`);
+    this.composite.uniforms.uView.value = names.indexOf(name);
   }
 
   render(scene, camera) {
@@ -97,11 +164,17 @@ export class PainterlyRenderer {
     renderer.setClearColor(0, 0);
     renderer.setRenderTarget(this.albedo);
     renderer.render(this.albedoScene, camera);
+    this.lighting.render(renderer, camera);
     renderer.setRenderTarget(this.paint);
     this.quad.material = this.pigment;
     this.quad.render(renderer);
+    for (const layer of Object.values(this.layers)) {
+      renderer.setRenderTarget(layer.target);
+      this.quad.material = layer.material;
+      this.quad.render(renderer);
+    }
     renderer.setRenderTarget(null);
-    this.quad.material = this.strokes;
+    this.quad.material = this.composite;
     this.quad.render(renderer);
   }
 
@@ -109,7 +182,9 @@ export class PainterlyRenderer {
     for (const target of [this.beauty, this.albedo, this.paint]) target.dispose();
     for (const material of this.albedoMaterials) material.dispose();
     this.pigment.dispose();
-    this.strokes.dispose();
+    for (const layer of Object.values(this.layers)) { layer.target.dispose(); layer.material.dispose(); }
+    this.composite.dispose();
+    this.lighting.dispose();
     this.brush.dispose();
     this.quad.dispose();
   }

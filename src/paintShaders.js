@@ -94,48 +94,91 @@ export const pigmentFragment = /* glsl */ `
   }
 `;
 
-// Pass 2: independent shadow and highlight layers. Offset mask taps extend the
-// marks a few CSS pixels beyond tonal boundaries and the model's silhouette.
-export const strokeFragment = /* glsl */ `
+// Each invocation writes ONE unpremultiplied RGBA stroke layer. Masks remain
+// separate from opacity/color/brush parameters, ready for later targeted effects.
+export const lightingLayerFragment = /* glsl */ `
   uniform sampler2D tPaint;
   uniform sampler2D tAlbedo;
   uniform sampler2D tBrush;
+  uniform sampler2D tOcclusion;
+  uniform sampler2D tGeometry;
   uniform vec2 uResolution;
   uniform float uBrushSize;
   uniform float uSpill;
+  uniform float uOpacity;
+  uniform float uSeed;
+  uniform vec3 uTint;
   varying vec2 vUv;
   ${brushHelpers}
 
+  float coverage(vec2 uv) {
+    float surface = smoothstep(0.4, 0.9, texture2D(tAlbedo, uv).a);
+    #if LAYER_KIND == 0
+      float amount = 1.0 - texture2D(tOcclusion, uv).r;
+      return clamp(pow(max(amount - 0.04, 0.0), 0.8) * 1.5, 0.0, 1.0) * surface;
+    #elif LAYER_KIND == 1
+      return texture2D(tGeometry, uv).a * surface;
+    #elif LAYER_KIND == 2
+      return (1.0 - smoothstep(0.16, 0.48, texture2D(tPaint, uv).a)) * surface;
+    #else
+      return smoothstep(0.64, 0.94, texture2D(tPaint, uv).a) * surface;
+    #endif
+  }
+
   void main() {
     vec2 p = vUv * uResolution;
-    vec4 center = texture2D(tPaint, vUv);
-    float bristles = texture2D(tBrush, (p / uBrushSize + vec2(217.0, 53.0)) / 1024.0).g;
-    float darkMask = 0.0;
-    float lightMask = 0.0;
-    vec3 darkPigment = center.rgb;
-    vec3 lightPigment = center.rgb;
-
+    vec2 phase = vec2(uSeed * 13.0, uSeed * 29.0);
+    float marks = brushField(p + phase, float(LAYER_KIND), 1.0);
+    float strongest = 0.0;
+    vec3 pigment = texture2D(tPaint, vUv).rgb;
     for (int i = 0; i < 5; i++) {
       vec2 direction = vec2(0.0);
       if (i == 1) direction = vec2(-1.0, 0.35);
       if (i == 2) direction = vec2(0.85, -0.55);
       if (i == 3) direction = vec2(-0.3, -1.0);
       if (i == 4) direction = vec2(0.45, 0.95);
-      vec2 uv = clamp(vUv + direction * uSpill * (0.6 + bristles) / uResolution, vec2(0.0), vec2(1.0));
-      vec4 samplePaint = texture2D(tPaint, uv);
-      float surface = smoothstep(0.4, 0.9, texture2D(tAlbedo, uv).a);
-      float dark = (1.0 - smoothstep(0.16, 0.48, samplePaint.a)) * surface;
-      float light = smoothstep(0.64, 0.94, samplePaint.a) * surface;
-      if (dark > darkMask) { darkMask = dark; darkPigment = samplePaint.rgb; }
-      if (light > lightMask) { lightMask = light; lightPigment = samplePaint.rgb; }
+      vec2 uv = clamp(vUv + direction * uSpill * (0.6 + marks) / uResolution, vec2(0.0), vec2(1.0));
+      float amount = coverage(uv);
+      if (amount > strongest) {
+        strongest = amount;
+        pigment = texture2D(tPaint, uv).rgb;
+      }
     }
+    // Deliberate batches of dry-brush coverage, rather than a smooth black AO
+    // multiplication. Each layer has a different field, phase, tint and scale.
+    float batches = floor(clamp(strongest + (marks - 0.5) * 0.1, 0.0, 1.0) * 3.0 + 0.5) / 3.0;
+    float alpha = clamp(batches * uOpacity * (0.6 + marks * 0.5), 0.0, 1.0);
+    #if LAYER_KIND == 3
+      vec3 ink = min(mix(pigment, uTint, 0.3) + vec3(0.035, 0.02, 0.005), vec3(1.0));
+    #else
+      vec3 ink = pigment * uTint;
+    #endif
+    gl_FragColor = vec4(ink, alpha);
+  }
+`;
 
-    float shadowBrush = brushField(p + vec2(37.0, 119.0), 3.0, 1.0);
-    float highlightBrush = brushField(p + vec2(173.0, 43.0), 0.0, 2.0);
-    vec3 shadowStroke = darkPigment * vec3(0.78, 0.88, 1.02);
-    vec3 highlightStroke = min(lightPigment * vec3(1.07, 1.025, 0.96) + vec3(0.035, 0.016, 0.0), vec3(1.0));
-    vec3 paint = mix(center.rgb, shadowStroke, darkMask * (0.25 + shadowBrush * 0.30));
-    paint = mix(paint, highlightStroke, lightMask * (0.23 + highlightBrush * 0.32));
-    gl_FragColor = vec4(paint, 1.0);
+export const lightingCompositeFragment = /* glsl */ `
+  uniform sampler2D tPaint;
+  uniform sampler2D tOcclusionLayer;
+  uniform sampler2D tCastShadowLayer;
+  uniform sampler2D tTonalShadowLayer;
+  uniform sampler2D tHighlightLayer;
+  uniform vec3 uPaper;
+  uniform int uView;
+  varying vec2 vUv;
+  vec3 over(vec3 underneath, vec4 layer) { return mix(underneath, layer.rgb, layer.a); }
+  void main() {
+    vec3 base = texture2D(tPaint, vUv).rgb;
+    vec4 contact = texture2D(tOcclusionLayer, vUv);
+    vec4 castInk = texture2D(tCastShadowLayer, vUv);
+    vec4 tonal = texture2D(tTonalShadowLayer, vUv);
+    vec4 light = texture2D(tHighlightLayer, vUv);
+    vec3 result = over(over(over(over(base, tonal), castInk), contact), light);
+    if (uView == 1) result = base;
+    if (uView == 2) result = over(uPaper, contact);
+    if (uView == 3) result = over(uPaper, castInk);
+    if (uView == 4) result = over(uPaper, tonal);
+    if (uView == 5) result = over(uPaper, light);
+    gl_FragColor = vec4(result, 1.0);
   }
 `;

@@ -98,10 +98,21 @@ function createWorld() {
     while (z < 3.25) {
       const length = Math.min(0.65 + random() * 1.55, 3.25 - z);
       const wood = woods[Math.floor(random() * woods.length)];
-      box(0.251, 0.055, length - 0.007, x, -0.018, z + length / 2, wood);
+      const plank = box(0.251, 0.055, length - 0.007, x, -0.018, z + length / 2, wood);
+      plank.userData.aoSkip = true;
       z += length;
     }
   }
+
+  // A continuous measurement surface keeps sub-pixel plank gaps from turning
+  // into noisy AO dots. The visible floor and its real sunlight are unchanged.
+  const floorProxy = new THREE.Mesh(new THREE.PlaneGeometry(7.65, 6.3), m.cream);
+  floorProxy.rotation.x = -Math.PI / 2;
+  floorProxy.position.set(-0.4925, 0.01, 0.1);
+  floorProxy.visible = false;
+  floorProxy.receiveShadow = true;
+  floorProxy.userData.aoOnly = true;
+  room.add(floorProxy);
 
   const shell = createRoomShell(m);
   room.add(shell.group);
@@ -365,6 +376,8 @@ function createWorld() {
     paintToggle.setAttribute('aria-pressed', String(painter.enabled));
     paintToggle.querySelector('span').textContent = painter.enabled ? 'Painterly' : 'Original';
     document.querySelector('#paint-controls').disabled = !painter.enabled;
+    document.querySelector('#app').classList.toggle('layer-isolated', painter.enabled
+      && !['composite', 'base'].includes(document.querySelector('#layer-preview').value));
     requestRender();
   });
   const settingsButton = document.querySelector('#paint-settings');
@@ -393,6 +406,43 @@ function createWorld() {
       requestRender();
     });
   });
+
+  const layerSelect = document.querySelector('#lighting-layer');
+  const layerEnabled = document.querySelector('#layer-enabled');
+  const layerTint = document.querySelector('#layer-tint');
+  function updateLayerControls() {
+    const settings = painter.getLayer(layerSelect.value).settings;
+    document.querySelectorAll('[data-layer-option]').forEach(input => {
+      input.value = settings[input.dataset.layerOption] ?? 0.45;
+      input.parentElement.querySelector('output').value = input.value;
+    });
+    layerEnabled.checked = settings.enabled;
+    layerTint.value = settings.tint;
+    document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
+  }
+  layerSelect.addEventListener('change', updateLayerControls);
+  document.querySelector('#layer-preview').addEventListener('change', event => {
+    painter.setLayerView(event.target.value);
+    document.querySelector('#app').classList.toggle('layer-isolated', painter.enabled
+      && !['composite', 'base'].includes(event.target.value));
+    requestRender();
+  });
+  document.querySelectorAll('[data-layer-option]').forEach(input => {
+    input.addEventListener('input', () => {
+      painter.setLayerOptions(layerSelect.value, { [input.dataset.layerOption]: Number(input.value) });
+      input.parentElement.querySelector('output').value = input.value;
+      requestRender();
+    });
+  });
+  layerEnabled.addEventListener('change', () => {
+    painter.setLayerOptions(layerSelect.value, { enabled: layerEnabled.checked });
+    requestRender();
+  });
+  layerTint.addEventListener('input', () => {
+    painter.setLayerOptions(layerSelect.value, { tint: layerTint.value });
+    requestRender();
+  });
+  updateLayerControls();
 
   let lastNarrow = null;
   function resize() {
