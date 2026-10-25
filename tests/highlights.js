@@ -44,7 +44,10 @@ try {
   scene.add(plane, sun, sun.target, new THREE.HemisphereLight(0xffffff, 0x888888, 0.5));
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 20); camera.position.z = 4;
   const painter = new PainterlyRenderer(renderer, scene); painter.setSize(128, 128); disposals.push(() => painter.dispose());
+  assert(!painter.getLayer('highlight').settings.enabled, 'Saved preset should start with highlights off');
   painter.render(scene, camera);
+  assert(count(read(renderer, painter.getLayer('highlight').target)) === 0, 'Disabled startup highlights still paint');
+  painter.setLayerOptions('highlight', { enabled: true });
   const polished = sample(renderer, painter.highlightGuide, camera, new THREE.Vector3(), 0);
   const polishedArea = count(read(renderer, painter.highlightGuide), 0, 1);
   material.roughness = 0.95;
@@ -93,7 +96,7 @@ try {
   const lights = addWindowDaylight(room); lights.sun.shadow.mapSize.set(1024, 1024); lights.sky.shadow.mapSize.set(512, 512);
   const cc = new THREE.OrthographicCamera(-4.35, 3.35, 3.175, -3.175, 0.1, 20);
   cc.position.set(0, 10, 0.1); cc.up.set(0, 0, -1); cc.lookAt(0, 0, 0.1);
-  const pp = new PainterlyRenderer(rr, room, { paintPatches: false }); pp.setSize(160, 160); disposals.push(() => pp.dispose());
+  const pp = new PainterlyRenderer(rr, room, { paintPatches: false }); pp.setSize(160, 160); pp.setLayerOptions('highlight', { enabled: true }); disposals.push(() => pp.dispose());
   const direction = lights.sun.target.position.clone().sub(lights.sun.position).normalize();
   const entry = new THREE.Vector3(1.1, 1.75, -3.03);
   const patch = entry.clone().addScaledVector(direction, -entry.y / direction.y);
@@ -120,7 +123,7 @@ try {
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(3, 2), wallMaterial); wall.position.set(0, 1, -1.2); wall.receiveShadow = true;
   const down = new THREE.DirectionalLight(0xffffff, 7.5); down.position.set(0, 5, 0); bs.add(donor, wall, down, down.target);
   const bc = new THREE.PerspectiveCamera(42, 1, 0.1, 20); bc.position.set(2, 2.5, 4); bc.lookAt(0, 0.6, -0.7);
-  const bp = new PainterlyRenderer(br, bs, { paintPatches: false }); bp.setSize(192, 192); disposals.push(() => bp.dispose());
+  const bp = new PainterlyRenderer(br, bs, { paintPatches: false }); bp.setSize(192, 192); bp.setLayerOptions('highlight', { enabled: true }); disposals.push(() => bp.dispose());
   bp.render(bs, bc);
   const wallPoint = new THREE.Vector3(0, 0.3, -1.199);
   const bounced = sample(br, bp.highlightGuide, bc, wallPoint, 1);

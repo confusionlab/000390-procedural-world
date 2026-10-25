@@ -9,10 +9,10 @@ import { HighlightTransport } from './HighlightTransport.js';
 import { BevelValues } from './BevelValues.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1, textureStrength: 2 },
+  occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3 },
   castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1 },
   tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1 },
-  highlight: { opacity: 0.75, brushSize: 1.2, spill: 0, tint: '#fff1d5', seed: 173, enabled: true, strokeWidth: 8, reflectionStrength: 1.4, matteStrength: 0.35, bounceStrength: 0.6 },
+  highlight: { opacity: 0.75, brushSize: 1.2, spill: 0, tint: '#fff1d5', seed: 173, enabled: false, strokeWidth: 8, reflectionStrength: 1.8, matteStrength: 0.35, bounceStrength: 0.6 },
 };
 
 export class PainterlyRenderer {
@@ -100,7 +100,7 @@ export class PainterlyRenderer {
         tStrokeStamp: { value: this.strokeStamp },
         uInverseProjection: this.lighting.spreadMaterial.uniforms.uInverseProjection,
         uBrushSize: { value: settings.brushSize },
-        uOpacity: { value: settings.opacity },
+        uOpacity: { value: settings.enabled ? settings.opacity : 0 },
         uSpill: { value: settings.spill },
         uSeed: { value: settings.seed },
         uBlockSize: { value: settings.blockSize ?? 36 },

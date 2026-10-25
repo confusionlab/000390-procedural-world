@@ -202,7 +202,7 @@ const batchFragment = /* glsl */ `
 `;
 
 export class PigmentPatches {
-  constructor(brush, stroke, { enabled = true, width = 6, edgeTexture = 0.65, steps = 4 } = {}) {
+  constructor(brush, stroke, { enabled = true, width = 8, edgeTexture = 0.85, steps = 4 } = {}) {
     this.settings = { enabled, width, edgeTexture, steps };
     this.resolution = new THREE.Vector2(1, 1);
     this.ids = new THREE.WebGLRenderTarget(1, 1, {

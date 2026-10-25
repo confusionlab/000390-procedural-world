@@ -43,11 +43,11 @@
             <label class="paint-check" for="patch-enabled">Paint color patches
               <input id="patch-enabled" type="checkbox" checked />
             </label>
-            <label for="patch-width">Patch brush width <output for="patch-width">6</output>
-              <input id="patch-width" data-patch-option="width" type="range" min="0" max="12" step="0.5" value="6" />
+            <label for="patch-width">Patch brush width <output for="patch-width">8</output>
+              <input id="patch-width" data-patch-option="width" type="range" min="0" max="12" step="0.5" value="8" />
             </label>
-            <label for="patch-edge">Contour bristles <output for="patch-edge">0.65</output>
-              <input id="patch-edge" data-patch-option="edgeTexture" type="range" min="0" max="1" step="0.05" value="0.65" />
+            <label for="patch-edge">Contour bristles <output for="patch-edge">0.85</output>
+              <input id="patch-edge" data-patch-option="edgeTexture" type="range" min="0" max="1" step="0.05" value="0.85" />
             </label>
             <p class="paint-group-title paint-divider">Lighting strokes</p>
             <label for="layer-preview">Preview
@@ -71,14 +71,14 @@
             <label class="paint-check" for="layer-enabled">Layer enabled
               <input id="layer-enabled" type="checkbox" checked />
             </label>
-            <label for="layer-opacity">Opacity <output for="layer-opacity">0.85</output>
-              <input id="layer-opacity" data-layer-option="opacity" type="range" min="0" max="1" step="0.01" value="0.85" />
+            <label for="layer-opacity">Opacity <output for="layer-opacity">0.81</output>
+              <input id="layer-opacity" data-layer-option="opacity" type="range" min="0" max="1" step="0.01" value="0.81" />
             </label>
-            <label for="layer-brush">Layer brush size <output for="layer-brush">1.2</output>
-              <input id="layer-brush" data-layer-option="brushSize" type="range" min="0.4" max="3" step="0.05" value="1.2" />
+            <label for="layer-brush">Layer brush size <output for="layer-brush">2.25</output>
+              <input id="layer-brush" data-layer-option="brushSize" type="range" min="0.4" max="3" step="0.05" value="2.25" />
             </label>
-            <label id="block-size-row" for="shadow-block-size">Shadow block size <output for="shadow-block-size">36</output>
-              <input id="shadow-block-size" data-layer-option="blockSize" type="range" min="12" max="96" step="2" value="36" />
+            <label id="block-size-row" for="shadow-block-size">Shadow block size <output for="shadow-block-size">80</output>
+              <input id="shadow-block-size" data-layer-option="blockSize" type="range" min="12" max="96" step="2" value="80" />
             </label>
             <label id="stroke-blend-row" for="stroke-blend">Stroke overlap <output for="stroke-blend">1</output>
               <input id="stroke-blend" data-layer-option="strokeBlend" type="range" min="0" max="1" step="0.05" value="1" />
@@ -92,8 +92,8 @@
             <label id="highlight-width-row" for="highlight-width" hidden>Highlight stroke width <output for="highlight-width">8</output>
               <input id="highlight-width" data-highlight-option="strokeWidth" type="range" min="2" max="20" step="0.5" value="8" />
             </label>
-            <label id="highlight-reflection-row" for="highlight-reflections" hidden>Material reflections <output for="highlight-reflections">1.4</output>
-              <input id="highlight-reflections" data-highlight-option="reflectionStrength" type="range" min="0" max="3" step="0.05" value="1.4" />
+            <label id="highlight-reflection-row" for="highlight-reflections" hidden>Material reflections <output for="highlight-reflections">1.8</output>
+              <input id="highlight-reflections" data-highlight-option="reflectionStrength" type="range" min="0" max="3" step="0.05" value="1.8" />
             </label>
             <label id="highlight-matte-row" for="highlight-matte" hidden>Matte sunlight <output for="highlight-matte">0.35</output>
               <input id="highlight-matte" data-highlight-option="matteStrength" type="range" min="0" max="1.5" step="0.05" value="0.35" />
@@ -101,17 +101,17 @@
             <label id="highlight-bounce-row" for="highlight-bounce" hidden>Reflected light <output for="highlight-bounce">0.6</output>
               <input id="highlight-bounce" data-highlight-option="bounceStrength" type="range" min="0" max="2" step="0.05" value="0.6" />
             </label>
-            <label for="layer-spill">Edge spill <output for="layer-spill">0.7</output>
-              <input id="layer-spill" data-layer-option="spill" type="range" min="0" max="4" step="0.1" value="0.7" />
+            <label for="layer-spill">Edge spill <output for="layer-spill">1.5</output>
+              <input id="layer-spill" data-layer-option="spill" type="range" min="0" max="4" step="0.1" value="1.5" />
             </label>
-            <label id="ao-texture-row" for="ao-texture-strength">AO brush texture <output for="ao-texture-strength">2</output>
-              <input id="ao-texture-strength" data-layer-option="textureStrength" type="range" min="0" max="4" step="0.1" value="2" />
+            <label id="ao-texture-row" for="ao-texture-strength">AO brush texture <output for="ao-texture-strength">3.3</output>
+              <input id="ao-texture-strength" data-layer-option="textureStrength" type="range" min="0" max="4" step="0.1" value="3.3" />
             </label>
-            <label id="ao-radius-row" for="ao-radius">AO reach <output for="ao-radius">1.05</output>
-              <input id="ao-radius" data-layer-option="radius" type="range" min="0.1" max="2.5" step="0.05" value="1.05" />
+            <label id="ao-radius-row" for="ao-radius">AO reach <output for="ao-radius">1.15</output>
+              <input id="ao-radius" data-layer-option="radius" type="range" min="0.1" max="2.5" step="0.05" value="1.15" />
             </label>
-            <label id="ao-spread-row" for="ao-spread">Shadow spread <output for="ao-spread">36</output>
-              <input id="ao-spread" data-layer-option="spread" type="range" min="0" max="96" step="2" value="36" />
+            <label id="ao-spread-row" for="ao-spread">Shadow spread <output for="ao-spread">44</output>
+              <input id="ao-spread" data-layer-option="spread" type="range" min="0" max="96" step="2" value="44" />
             </label>
             <label class="paint-color" for="layer-tint">Stroke color
               <input id="layer-tint" type="color" value="#586579" />
