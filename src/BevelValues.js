@@ -105,9 +105,9 @@ export class BevelValues {
     this.quad = new FullScreenQuad(this.paint);
   }
 
-  setSize(width, height) {
-    this.measurement.setSize(Math.round(width), Math.round(height));
-    this.target.setSize(Math.round(width), Math.round(height));
+  setSize(width, height, pixelRatio = 1) {
+    this.measurement.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio));
+    this.target.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio));
   }
 
   render(renderer, scene, camera, input) {

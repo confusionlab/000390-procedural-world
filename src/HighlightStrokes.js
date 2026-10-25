@@ -89,9 +89,14 @@ export const highlightStrokeFragment = /* glsl */ `
   uniform sampler2D tBounce;
   uniform sampler2D tAlbedo;
   uniform sampler2D tPaint;
+  uniform sampler2D tGeometry;
+  uniform sampler2D tDepth;
   uniform sampler2D tBrush;
   uniform sampler2D tStrokeStamp;
   uniform vec2 uResolution;
+  uniform vec2 uGuideResolution;
+  uniform vec2 uGeometryResolution;
+  uniform mat4 uInverseProjection;
   uniform float uOpacity;
   uniform float uBrushSize;
   uniform float uStrokeWidth;
@@ -105,8 +110,49 @@ export const highlightStrokeFragment = /* glsl */ `
   vec3 toSRGB(vec3 c) {
     return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
   }
+  vec2 geometryUv(vec2 uv) { return (floor(uv * uGeometryResolution) + 0.5) / uGeometryResolution; }
+  vec3 positionAt(vec2 uv, float depth) {
+    vec4 p = uInverseProjection * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+  }
+  vec3 receivedBounce(vec2 receiver) {
+    vec2 uv = geometryUv(receiver);
+    float depth = texture2D(tDepth, uv).r;
+    if (depth >= 0.99999) return vec3(0.0);
+    vec3 normal = normalize(texture2D(tGeometry, uv).rgb * 2.0 - 1.0);
+    vec3 position = positionAt(uv, depth);
+    vec3 albedo = texture2D(tAlbedo, receiver).rgb;
+    vec2 grid = receiver * uGuideResolution - 0.5;
+    vec2 cell = floor(grid), f = fract(grid);
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    // Reconstruct only the smooth bounce field. Reject unrelated receiving
+    // planes/materials so a low-resolution texel cannot cross a cabinet edge.
+    for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
+      vec2 sampleUv = clamp((cell + vec2(float(x), float(y)) + 0.5) / uGuideResolution,
+        0.5 / uGuideResolution, 1.0 - 0.5 / uGuideResolution);
+      vec2 gUv = geometryUv(sampleUv);
+      float d = texture2D(tDepth, gUv).r;
+      float compatible = step(0.97, dot(normal, normalize(texture2D(tGeometry, gUv).rgb * 2.0 - 1.0)))
+        * (1.0 - smoothstep(0.025, 0.10, abs(dot(positionAt(gUv, d) - position, normal))))
+        * (1.0 - smoothstep(0.025, 0.09, length(texture2D(tAlbedo, sampleUv).rgb - albedo)))
+        * (1.0 - step(0.99999, d));
+      float weight = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y) * compatible;
+      sum += texture2D(tBounce, sampleUv).rgb * weight;
+      total += weight;
+    }
+    return total > 0.001 ? sum / total : vec3(0.0);
+  }
   void main() {
     vec4 guide = texture2D(tHighlightGuide, vUv);
+    vec3 specular = texture2D(tSpecular, vUv).rgb;
+    vec3 diffuse = texture2D(tDirectDiffuse, vUv).rgb;
+    vec3 bounce = receivedBounce(vUv);
+    // The guide's direct masks are coarse diagnostics, not a clipping grid.
+    // Local energy comes from display-resolution material-light transport.
+    guide.r = 1.0 - exp(-max(luma(specular) - 0.004, 0.0) * 7.0);
+    guide.b = 1.0 - exp(-max(luma(diffuse) - 0.08, 0.0) * 0.8);
+    guide.g = 1.0 - exp(-luma(bounce) * 5.0);
     // This local gate is intentionally never dilated. A nearby bright sample
     // cannot paint across a shadow, a silhouette, or a different surface.
     float light = guide.r * uReflectionStrength + guide.g * uBounceStrength + guide.b * uMatteStrength;
@@ -133,9 +179,7 @@ export const highlightStrokeFragment = /* glsl */ `
     float brush = weights > 0.0 ? paint / weights : 0.85;
     float coverage = 0.68 + min(weights, 1.0) * 0.32;
     float alpha = clamp(light * uOpacity * brush * coverage, 0.0, 0.9);
-    vec3 radiance = texture2D(tSpecular, vUv).rgb * uReflectionStrength
-      + texture2D(tBounce, vUv).rgb * uBounceStrength;
-    radiance += texture2D(tDirectDiffuse, vUv).rgb * uMatteStrength;
+    vec3 radiance = specular * uReflectionStrength + bounce * uBounceStrength + diffuse * uMatteStrength;
     vec3 sourceColor = radiance / max(max(radiance.r, radiance.g), max(radiance.b, 0.001));
     vec3 base = toSRGB(texture2D(tAlbedo, vUv).rgb);
     vec3 pigment = texture2D(tPaint, vUv).rgb;

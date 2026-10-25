@@ -8,6 +8,7 @@ const shared = /* glsl */ `
   uniform vec2 uResolution;
   uniform float uCount;
   uniform float uRadius;
+  uniform float uPixelSize;
   float pigmentAt(vec2 p) {
     return floor(texture2D(tIds, clamp(p / uResolution, vec2(0.0), vec2(1.0))).r * 255.0 + 0.5);
   }
@@ -63,10 +64,10 @@ const roundFragment = /* glsl */ `
     // Filter binary membership, never numeric pigment IDs. Nearest-only probes
     // miss the staircase midpoint of a 1–2 pixel diagonal, repeating a gap at
     // every raster step even though the original ribbon is connected.
-    vec2 cell = floor(p - 0.5) + 0.5;
-    vec2 f = fract(p - 0.5);
-    return mix(mix(samePigment(cell, id), samePigment(cell + vec2(1.0, 0.0), id), f.x),
-      mix(samePigment(cell + vec2(0.0, 1.0), id), samePigment(cell + vec2(1.0), id), f.x), f.y);
+    vec2 cell = (floor(p / uPixelSize - 0.5) + 0.5) * uPixelSize;
+    vec2 f = fract(p / uPixelSize - 0.5);
+    return mix(mix(samePigment(cell, id), samePigment(cell + vec2(uPixelSize, 0.0), id), f.x),
+      mix(samePigment(cell + vec2(0.0, uPixelSize), id), samePigment(cell + vec2(uPixelSize), id), f.x), f.y);
   }
   // A long narrow ribbon needs a smaller brush than a broad color mass. Keep
   // its connected body rather than eroding it into isolated surviving dabs.
@@ -222,6 +223,7 @@ export class PigmentPatches {
     const common = {
       tIds: { value: this.ids.texture }, uResolution: { value: this.resolution },
       uRadius: { value: width * 0.5 }, uCount: { value: 16 },
+      uPixelSize: { value: 1 },
     };
     this.classify = material(classifyFragment, {
       tInput: { value: null }, uPalette: { value: this.palette }, uCount: { value: 16 },
@@ -310,9 +312,10 @@ export class PigmentPatches {
     this.paletteDirty = false;
   }
 
-  setSize(width, height) {
+  setSize(width, height, pixelRatio = 1) {
     this.resolution.set(width, height);
-    for (const target of [this.ids, ...this.eroded, ...this.masks]) target.setSize(Math.round(width), Math.round(height));
+    this.round.uniforms.uPixelSize.value = 1 / pixelRatio;
+    for (const target of [this.ids, ...this.eroded, ...this.masks]) target.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio));
   }
 
   getBatch(index) {

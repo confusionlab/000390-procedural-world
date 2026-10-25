@@ -142,13 +142,14 @@ export class LightingBuffers {
     });
   }
 
-  setSize(width, height) {
-    // Half CSS resolution, independently of device DPR. Brush layers are drawn
-    // at CSS resolution later, so phone GPUs avoid full-resolution AO sampling.
+  setSize(width, height, pixelRatio = 1) {
+    // Depth/normals/cast-shadow boundaries must resolve the displayed pixels.
+    // AO integration and its broad wash can remain at half CSS resolution.
+    this.geometry.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio));
     const scale = Math.min(0.5, 960 / width, 640 / height);
     const w = Math.max(1, Math.round(width * scale));
     const h = Math.max(1, Math.round(height * scale));
-    for (const target of [this.geometry, this.rawAO, this.occlusion, this.washHorizontal, this.wash]) target.setSize(w, h);
+    for (const target of [this.rawAO, this.occlusion, this.washHorizontal, this.wash]) target.setSize(w, h);
     this.aoMaterial.uniforms.resolution.value.set(w, h);
     this.denoiseMaterial.uniforms.resolution.value.set(w, h);
     this.spreadMaterial.uniforms.uResolution.value.set(width, height);

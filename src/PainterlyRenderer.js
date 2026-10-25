@@ -112,6 +112,8 @@ export class PainterlyRenderer {
         uReflectionStrength: { value: settings.reflectionStrength ?? 0 },
         uMatteStrength: { value: settings.matteStrength ?? 0 },
         uBounceStrength: { value: settings.bounceStrength ?? 0 },
+        uGuideResolution: { value: new THREE.Vector2(1, 1) },
+        uGeometryResolution: { value: new THREE.Vector2(1, 1) },
         uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
       });
       material.defines = { LAYER_KIND: index };
@@ -147,19 +149,26 @@ export class PainterlyRenderer {
 
   setSize(width, height) {
     this.resolution.set(width, height);
-    // Keep brush marks in CSS pixels; cap offscreen resolution for mobile GPUs.
-    const ratio = Math.min(this.renderer.getPixelRatio(), 1.5);
+    // Rasterize boundaries at display density, while brush coordinates and
+    // widths stay in CSS pixels. A CSS-sized mask on a 2x screen made the fine
+    // brush texture sit inside visibly enlarged, stair-stepped control cells.
+    const ratio = Math.min(this.renderer.getPixelRatio(), 2);
     for (const target of [this.beauty, this.albedo, this.paint]) {
       target.setSize(Math.round(width * ratio), Math.round(height * ratio));
     }
-    for (const layer of Object.values(this.layers)) layer.target.setSize(Math.round(width), Math.round(height));
-    this.lighting.setSize(width, height);
-    this.patchedBase.setSize(Math.round(width), Math.round(height));
-    this.patches.setSize(width, height);
-    this.bevelValues.setSize(width, height);
-    this.highlightGuide.setSize(this.lighting.geometry.width, this.lighting.geometry.height);
+    for (const layer of Object.values(this.layers)) layer.target.setSize(Math.round(width * ratio), Math.round(height * ratio));
+    this.lighting.setSize(width, height, ratio);
+    this.patchedBase.setSize(Math.round(width * ratio), Math.round(height * ratio));
+    this.patches.setSize(width, height, ratio);
+    this.bevelValues.setSize(width, height, ratio);
+    // Only broad bounce integration stays coarse. Direct-light gates read the
+    // native-resolution transport, never the nearest-filtered coarse guide.
+    this.highlightGuide.setSize(this.lighting.occlusion.width, this.lighting.occlusion.height);
     this.highlightTransport.setSize(this.lighting.geometry.width, this.lighting.geometry.height);
     this.highlightMeasurement.uniforms.uGeometryResolution.value.set(this.lighting.geometry.width, this.lighting.geometry.height);
+    const highlight = this.layers.highlight.material.uniforms;
+    highlight.uGuideResolution.value.set(this.highlightGuide.width, this.highlightGuide.height);
+    highlight.uGeometryResolution.value.set(this.lighting.geometry.width, this.lighting.geometry.height);
   }
 
   setOptions({ steps, brushSize, spill, bevelContrast }) {
