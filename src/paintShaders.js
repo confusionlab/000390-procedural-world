@@ -308,9 +308,11 @@ export const lightingLayerFragment = /* glsl */ `
   }
   #endif
 
-  // Staggered, finite flat-brush marks. No nearest-site selection and no
-  // block-averaged lighting: each mark follows the actual shading contour.
-  vec4 brushCoats(vec2 p, vec2 receiverUv, vec3 pigment, float underAlpha) {
+  // Staggered flat-brush marks, with a shared pigment load per impression.
+  // The representative value gives each stroke a substantial, flatter body,
+  // while its shape and direction still follow the actual shading contour.
+  vec4 brushCoats(vec2 p, vec2 receiverUv, vec3 pigment, float localCoverage, float surface) {
+    float underAlpha = localCoverage * surface * uOpacity;
     if (underAlpha <= 0.00001) return vec4(0.0);
     vec4 coat = vec4(pigment * uTint * underAlpha, underAlpha);
     float spacing = max(8.0, uBlockSize * 0.4);
@@ -324,10 +326,10 @@ export const lightingLayerFragment = /* glsl */ `
       vec2 delta = p - site;
       float random = hash(id + uSeed + 157.0);
       float strokeLength = max(20.0, uBlockSize * (0.8 + random * 0.5));
-      float strokeWidth = max(6.0, uBlockSize * 0.17 * uBrushSize * (0.85 + hash(id + 83.0) * 0.3));
+      float strokeWidth = max(6.0, uBlockSize * 0.20 * uBrushSize * (0.85 + hash(id + 83.0) * 0.3));
       // The stamp's painted body occupies only the middle 65% of its canvas.
       // This rejection also bounds the work to the nine relevant neighbors.
-      if (length(delta) < max(strokeLength, strokeWidth) * 0.42) {
+      if (length(delta) < max(strokeLength, strokeWidth) * 0.48) {
         vec3 frame = contourFrame(site, receiverUv, max(6.0, uBlockSize * 0.22));
         float angle = length(frame.xy) > 0.025 ? atan(frame.y, frame.x) : 0.08;
         angle += (hash(id + 119.0) - 0.5) * 0.14;
@@ -338,12 +340,16 @@ export const lightingLayerFragment = /* glsl */ `
         // and rounded, loaded ends still come from the flat-brush stamp.
         uv.x += sin(clamp(uv.y, 0.0, 1.0) * 3.14159265) * (random - 0.5) * 0.16;
         float impression = texture2D(tStrokeStamp, uv).a;
-        float load = 0.9 + random * 0.17;
-        float alpha = clamp(underAlpha * load, 0.0, 1.0);
+        // Reuse the surface-aware mean already measured at this fixed anchor.
+        // It holds a broad value across the mark instead of reproducing every
+        // local wash gradient. Bound the difference to keep real light dominant.
+        float batchCoverage = clamp(frame.z, max(0.0, localCoverage - 0.14), min(1.0, localCoverage + 0.14));
+        float load = 0.9 + random * 0.2;
+        float alpha = clamp(mix(localCoverage, batchCoverage, 0.6) * surface * uOpacity * load, 0.0, 1.0);
         vec3 ink = pigment * uTint * (0.97 + hash(id + 271.0) * 0.06);
         // Ordered overlapping coats retain readable marks and calm interiors.
         // A mark cannot invent shading where the measured field is clear.
-        coat = mix(coat, vec4(ink * alpha, alpha), impression * 0.72);
+        coat = mix(coat, vec4(ink * alpha, alpha), impression * 0.9);
       }
     }
     return coat;
@@ -445,7 +451,7 @@ export const lightingLayerFragment = /* glsl */ `
       vec4 underpaint = vec4(pigment * uTint * underAlpha, underAlpha);
       painted = mix(underpaint, painted, smoothstep(0.05, 0.35, paintWeight));
       vec4 result;
-      if (uPattern == 0) result = brushCoats(p, receiverUv, pigment, underAlpha);
+      if (uPattern == 0) result = brushCoats(p, receiverUv, pigment, strongest, surface);
       else result = mix(vec4(hardInk * hardAlpha, hardAlpha), painted, blockBlend);
       float alpha = result.a;
       // Keep pigment in fully transparent texels too, so upsampling an
