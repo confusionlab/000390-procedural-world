@@ -61,7 +61,7 @@ try {
   // A flat atlas removes fine grain so we can measure the actual block shapes.
   layer.material.uniforms.tOcclusion = { value: gradient };
   layer.material.uniforms.tBrush = { value: flatBrush };
-  painter.setLayerOptions('occlusion', { opacity: 1, spill: 0, blockSize: 32 });
+  painter.setLayerOptions('occlusion', { opacity: 1, spill: 0, blockSize: 32, strokeBlend: 0 });
   painter.render(scene, camera);
   const first = read(layer.target);
   const base = read(painter.paint);
@@ -93,9 +93,41 @@ try {
   ['castShadow', 'tonalShadow', 'highlight'].forEach((name, i) => {
     assert(equal(others[i], read(painter.getLayer(name).target)), `Changing AO blocks changed ${name}`);
   });
+
+  // Now paint the same guide with actual overlapping bristle impressions.
+  // Measure at the former polygon cuts, not arbitrary grain inside a stroke.
+  painter.setLayerOptions('occlusion', { seed: 19, strokeBlend: 1 });
+  painter.render(scene, camera);
+  const blended = read(layer.target);
+  let edgeCount = 0;
+  let hardDifference = 0;
+  let blendedDifference = 0;
+  const blendedValues = new Set();
+  for (let y = 10; y < size - 10; y++) for (let x = 10; x < size - 11; x++) {
+    const i = (y * size + x) * 4 + 3;
+    blendedValues.add(blended[i]);
+    const jump = Math.abs(first[i] - first[i + 4]);
+    if (jump > 12) {
+      edgeCount++;
+      hardDifference += jump;
+      blendedDifference += Math.abs(blended[i] - blended[i + 4]);
+    }
+  }
+  assert(edgeCount > 30, 'The control image has no polygon boundaries to compare');
+  const edgeRatio = blendedDifference / hardDifference;
+  assert(edgeRatio < 0.65, 'Brush overlap did not soften the previous polygon cuts');
+  assert(blendedValues.size > values.size, 'The bristle impressions do not produce translucent edge coverage');
+  painter.render(scene, camera);
+  assert(equal(blended, read(layer.target)), 'Overlapping brush impressions move at rest');
+  assert(equal(base, read(painter.paint)), 'Stroke overlap changed the base pigment');
+  ['castShadow', 'tonalShadow', 'highlight'].forEach((name, i) => {
+    assert(equal(others[i], read(painter.getLayer(name).target)), `Stroke overlap changed ${name}`);
+  });
   const result = { narrowArea, broadArea, spreadRatio: Number((broadArea / narrowArea).toFixed(2)),
     blockAlphaValues: values.size, flatNeighborFraction: Number(flatFraction.toFixed(3)),
-    rowTransitions, seedChangedPixels: different, stableAtRest: true, otherLayersUnchanged: true };
+    rowTransitions, seedChangedPixels: different, blendedAlphaValues: blendedValues.size,
+    formerEdgeContrastRatio: Number(edgeRatio.toFixed(3)),
+    stableAtRest: true, otherLayersUnchanged: true };
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify(result, null, 2)}`;
   console.info('Broad shadow block checks passed', result);

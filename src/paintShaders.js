@@ -103,6 +103,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform sampler2D tOcclusion;
   uniform sampler2D tGeometry;
   uniform sampler2D tDepth;
+  uniform sampler2D tStrokeStamp;
   uniform mat4 uInverseProjection;
   uniform vec2 uResolution;
   uniform float uBrushSize;
@@ -110,6 +111,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uOpacity;
   uniform float uSeed;
   uniform float uBlockSize;
+  uniform float uStrokeBlend;
   uniform vec3 uTint;
   varying vec2 vUv;
   ${brushHelpers}
@@ -192,28 +194,68 @@ export const lightingLayerFragment = /* glsl */ `
       float alpha = clamp(batches * uOpacity * (0.6 + marks * 0.5), 0.0, 1.0);
       vec3 ink = min(mix(pigment, uTint, 0.3) + vec3(0.035, 0.02, 0.005), vec3(1.0));
     #else
-      // Irregular Voronoi polygons simplify the screen into actual shadow
-      // blocks. One mask value per block replaces the old AO contour bands.
       vec2 grid = floor(p / uBlockSize);
-      float nearest = 1e20;
-      vec2 id = grid;
-      vec2 site = p;
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-        vec2 candidateId = grid + vec2(float(x), float(y));
-        vec2 candidate = blockSite(candidateId);
-        float distance2 = dot(candidate - p, candidate - p);
-        if (distance2 < nearest) { nearest = distance2; id = candidateId; site = candidate; }
-      }
-      float random = hash(id + uSeed + 157.0);
-      float angle = (random - 0.5) * 1.4;
-      mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-      vec2 strokeUv = rotation * (p - site) + phase + id * vec2(71.0, 103.0);
-      marks = brushField(strokeUv, float(LAYER_KIND), random * 3.0);
-      float block = blockCoverage(site, receiverUv, strongest);
       float surface = smoothstep(0.4, 0.9, texture2D(tAlbedo, receiverUv).a);
-      float alpha = clamp(block * surface * uOpacity * (0.78 + random * 0.22)
-        * (0.82 + marks * 0.26), 0.0, 1.0);
-      vec3 ink = pigment * uTint * (0.95 + random * 0.1);
+      float hardAlpha = 0.0;
+      vec3 hardInk = vec3(0.0);
+      // Retain the simplified block guide at overlap=0 for inspection. The
+      // default overlapping treatment never clips paint at a Voronoi border.
+      if (uStrokeBlend < 1.0) {
+        float nearest = 1e20;
+        vec2 id = grid;
+        vec2 site = p;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 candidateId = grid + vec2(float(x), float(y));
+          vec2 candidate = blockSite(candidateId);
+          float distance2 = dot(candidate - p, candidate - p);
+          if (distance2 < nearest) { nearest = distance2; id = candidateId; site = candidate; }
+        }
+        float random = hash(id + uSeed + 157.0);
+        float angle = (random - 0.5) * 1.4;
+        mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+        vec2 strokeUv = rotation * (p - site) + phase + id * vec2(71.0, 103.0);
+        float grain = brushField(strokeUv, float(LAYER_KIND), random * 3.0);
+        float block = blockCoverage(site, receiverUv, strongest);
+        hardAlpha = clamp(block * surface * uOpacity * (0.78 + random * 0.22)
+          * (0.82 + grain * 0.26), 0.0, 1.0);
+        hardInk = pigment * uTint * (0.95 + random * 0.1);
+      }
+
+      vec4 painted = vec4(0.0);
+      if (uStrokeBlend > 0.0 && surface > 0.0) {
+        // Global grid order is the paint order, so crossing a cell boundary
+        // never swaps which translucent impression sits on top of another.
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 id = grid + vec2(float(x), float(y));
+          vec2 site = blockSite(id);
+          vec2 delta = p - site;
+          float envelope = 1.0 - smoothstep(0.82, 1.05, length(delta) / uBlockSize);
+          if (envelope > 0.0) {
+            float random = hash(id + uSeed + 157.0);
+            float angle = (random - 0.5) * 1.4;
+            mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+            vec2 local = rotation * delta;
+            vec2 halfSize = uBlockSize * vec2(0.86 + random * 0.12, 1.16 + hash(id + 83.0) * 0.1);
+            vec2 stampUv = local / halfSize * 0.5 + 0.5;
+            if (hash(id + uSeed + 93.0) > 0.5) stampUv.x = 1.0 - stampUv.x;
+            float impression = texture2D(tStrokeStamp, stampUv).a * envelope;
+            if (impression > 0.01) {
+              float block = blockCoverage(site, receiverUv, strongest);
+              float grain = brushField(local + phase + id * vec2(71.0, 103.0), float(LAYER_KIND), random * 3.0);
+              float dabAlpha = clamp(block * surface * uOpacity * impression * 0.75
+                * (0.7 + grain * 0.4) * (0.85 + random * 0.15), 0.0, 1.0);
+              vec3 dabInk = pigment * uTint * (0.95 + random * 0.1);
+              painted.rgb = dabInk * dabAlpha + painted.rgb * (1.0 - dabAlpha);
+              painted.a = dabAlpha + painted.a * (1.0 - dabAlpha);
+            }
+          }
+        }
+      }
+      vec4 result = mix(vec4(hardInk * hardAlpha, hardAlpha), painted, uStrokeBlend);
+      float alpha = result.a;
+      // Keep pigment in fully transparent texels too, so upsampling an
+      // unpremultiplied layer cannot pull black fringes into dry-brush edges.
+      vec3 ink = alpha > 0.00001 ? result.rgb / alpha : pigment * uTint;
     #endif
     gl_FragColor = vec4(ink, alpha);
   }

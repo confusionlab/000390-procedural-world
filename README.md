@@ -23,16 +23,16 @@ The scene is in `src/main.js`, the page styles are in `src/style.css`, and the m
 
 ## Screen-space paint
 
-The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer on paper. Shadow layers have a **Shadow block size** control. Corners/contact also has **AO reach** in scene meters and **Shadow spread** in CSS pixels.
+The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer on paper. Shadow layers have **Shadow block size** and **Stroke overlap** controls. Overlap defaults to 1 (layered brush impressions); 0 shows the hard block guide. Corners/contact also has **AO reach** in scene meters and **Shadow spread** in CSS pixels.
 
 `src/PainterlyRenderer.js` keeps these stages separate:
 
 1. A lit scene buffer and unlit color/silhouette buffer supply the base pigment pass. It groups colors into paint families and flattens illumination to a few value bands. Wood, plaster, chalk, and dark paint have different screen-aligned mark fields.
 2. `src/LightingBuffers.js` measures view normals, depth, and directional-light shadow-map coverage. Three.js's GTAO shader estimates occlusion over a wider default 1.05 m radius; a depth/normal-aware Poisson pass denoises it. Two surface-aware spread passes create a broad shadow field (default 36 CSS pixels), rejecting unrelated normals and foreground/background planes. A continuous AO-only floor proxy prevents tiny plank gaps from producing sub-pixel noise. The visible floor geometry is retained for the actual scene and its sun shadows.
-3. Four independent RGBA render targets hold **corner/contact**, **cast shadow**, **tonal shadow**, and **highlight** strokes. Shadow layers are reconstructed as irregular screen-space Voronoi polygons: each block samples one representative mask value on its receiving surface and gets its own seeded stroke direction, brush phase, and slight ink variation. There is no stepped AO coverage quantization, so shading does not form concentric contour bands. Block size is independent of the finer brush texture scale. Highlights retain their earlier stroke treatment.
+3. Four independent RGBA render targets hold **corner/contact**, **cast shadow**, **tonal shadow**, and **highlight** strokes. Simplified screen-space blocks supply representative shadow values on each receiving surface. They guide overlapping flat-brush impressions, rather than clipping paint at polygon borders. Every impression has a seeded direction, brush phase, and slight ink variation. Ragged bristles, uneven ends, and translucent alpha footprints cross neighboring block boundaries. Impressions are composited source-over in a stable grid order, then stored as unpremultiplied RGBA for the final compositor. Block size is independent of the finer brush texture scale. Highlights retain their earlier stroke treatment.
 4. A final compositor lays those buffers over the base paint. Disabling all stroke layers recovers the base exactly. The base retains the room's original quantized 3D lighting; added shading and highlight strokes are separate overlays.
 
-`src/brushAtlas.js` generates the overlapping brush marks once with a fixed seed. Its four-channel atlas and the simplified shadow block shapes use screen coordinates, never model UVs. There is no time-varying noise. Base paint buffers are capped at 1.5× CSS resolution, stroke layers use CSS resolution, and AO/spread buffers use half CSS resolution capped at 960×640. The original render skips the paint and AO passes entirely. Rendering still rests when the camera and settings are still.
+`src/brushAtlas.js` generates the fixed-seed pigment field and a separate 256×512 flat-brush alpha stamp from layered bristle curves and dry gaps. These impressions and their shadow guides use screen coordinates, never model UVs. The boundary treatment is overlapping textured paint, not a blur over the finished image. There is no time-varying noise. Base paint buffers are capped at 1.5× CSS resolution, stroke layers use CSS resolution, and AO/spread buffers use half CSS resolution capped at 960×640. The original render skips the paint and AO passes entirely. Rendering still rests when the camera and settings are still.
 
 This is screen-space ambient occlusion and existing shadow-map lighting, not full ray tracing or global illumination. AO can account for surfaces present in the current depth/normal view; it cannot trace hidden or offscreen geometry. The ceiling and window shadow maps still work independently of this limitation.
 
@@ -41,7 +41,8 @@ This is screen-space ambient occlusion and existing shadow-map lighting, not ful
 ```js
 painter.setLayerOptions('occlusion', {
   opacity: 0.75, brushSize: 1.2, spill: 0.7,
-  tint: '#586579', seed: 41, radius: 1.05, spread: 36, blockSize: 36, enabled: true,
+  tint: '#586579', seed: 41, radius: 1.05, spread: 36,
+  blockSize: 36, strokeBlend: 1, enabled: true,
 });
 const { texture, target, maskTexture, maskChannel, material, settings } = painter.getLayer('occlusion');
 // texture/target: unpremultiplied RGBA strokes, separate from the base and all other layers.
@@ -49,13 +50,13 @@ const { texture, target, maskTexture, maskChannel, material, settings } = painte
 painter.setLayerView('occlusion'); // 'composite', 'base', or any lighting layer key
 ```
 
-Layer keys are `occlusion`, `castShadow`, `tonalShadow`, and `highlight`. Opacity is 0–1, brush size 0.4–3, spill 0–4 CSS pixels, and seed 0–10000. Shadow block size is 12–96 CSS pixels. AO reach is 0.1–2.5 scene meters and spread is 0–96 CSS pixels. Each layer stores its own settings. For occlusion, `getLayer().maskTexture` is the broadened coverage field in red (black = clear), and `sourceMaskTexture` retains the denoised physical visibility field (white = open). The geometry texture stores weighted cast-shadow coverage in alpha. Tonal shadow/highlight masks derive independently from the base buffer's lighting-band alpha. The painted RGBA target, its source masks, and material remain exposed for later targeted effects.
+Layer keys are `occlusion`, `castShadow`, `tonalShadow`, and `highlight`. Opacity is 0–1, brush size 0.4–3, spill 0–4 CSS pixels, and seed 0–10000. Shadow block size is 12–96 CSS pixels, and `strokeBlend` is 0–1 with 1 as the default. Intermediate values blend the guide with layered brush impressions in premultiplied color space. AO reach is 0.1–2.5 scene meters and spread is 0–96 CSS pixels. Each layer stores its own settings. For occlusion, `getLayer().maskTexture` is the broadened coverage field in red (black = clear), and `sourceMaskTexture` retains the denoised physical visibility field (white = open). The geometry texture stores weighted cast-shadow coverage in alpha. Tonal shadow/highlight masks derive independently from the base buffer's lighting-band alpha. The painted RGBA target, its source masks, and material remain exposed for later targeted effects.
 
 With the dev server running, open http://localhost:3900/tests/painterly.html for GPU checks of shader compilation, value-band counts, stable screen-space texture, distinct pigment patterns, and bounded highlight/shadow spill. The test page is not included in the production build.
 
 http://localhost:3900/tests/lighting-layers.html checks corner/contact occlusion, real cast-shadow coverage, removal of an occluder, unique RGBA targets, parameter/buffer isolation, unchanged base pigment, mask-local compositing, and recovery of the base when every overlay is disabled.
 
-http://localhost:3900/tests/shadow-blocks.html feeds a narrow line and a smooth gradient into the real GPU passes. It checks that spread creates wider coverage, the gradient produces irregular flat-valued blocks rather than contour bands, block seeds vary the strokes, the result stays still at rest, and other layers/base paint remain unchanged.
+http://localhost:3900/tests/shadow-blocks.html feeds a narrow line and a smooth gradient into the real GPU passes. It checks broad coverage, the simplified block guide, seeded stroke variation, softer transitions at the former polygon cuts, translucent bristle coverage, stability at rest, and isolation from other layers/base paint.
 
 ## Window lighting and ceiling
 

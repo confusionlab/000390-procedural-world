@@ -413,7 +413,8 @@ function createWorld() {
   function updateLayerControls() {
     const settings = painter.getLayer(layerSelect.value).settings;
     document.querySelectorAll('[data-layer-option]').forEach(input => {
-      input.value = settings[input.dataset.layerOption] ?? (input.dataset.layerOption === 'radius' ? 1.05 : 36);
+      input.value = settings[input.dataset.layerOption]
+        ?? (input.dataset.layerOption === 'radius' ? 1.05 : input.dataset.layerOption === 'strokeBlend' ? 1 : 36);
       input.parentElement.querySelector('output').value = input.value;
     });
     layerEnabled.checked = settings.enabled;
@@ -421,6 +422,7 @@ function createWorld() {
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-spread-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#block-size-row').hidden = layerSelect.value === 'highlight';
+    document.querySelector('#stroke-blend-row').hidden = layerSelect.value === 'highlight';
   }
   layerSelect.addEventListener('change', updateLayerControls);
   document.querySelector('#layer-preview').addEventListener('change', event => {

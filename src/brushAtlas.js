@@ -74,3 +74,62 @@ export function createBrushAtlas() {
   texture.name = 'Four screen-space brush fields';
   return texture;
 }
+
+// A flat-brush impression with a real alpha footprint. This is stamped in
+// screen space, so its bristles and uneven ends cross the former cell edges.
+export function createStrokeStamp() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  let seed = 7919;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let coat = 0; coat < 3; coat++) {
+    for (let bristle = 0; bristle < 150; bristle++) {
+      const x = 24 + random() * 208;
+      const edge = Math.pow(Math.sin((x - 24) / 208 * Math.PI), 0.55);
+      const start = 46 + random() * 62;
+      const end = 407 + random() * 58;
+      const width = 1.2 + random() * 3.2;
+      const bend = (random() - 0.5) * 10;
+      ctx.strokeStyle = `rgba(255,255,255,${(0.10 + random() * 0.16) * edge})`;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + bend, start);
+      ctx.bezierCurveTo(x - bend, 190, x + bend * 0.6, 320, x + bend * 0.3, end);
+      ctx.stroke();
+    }
+  }
+  // Fine dry gaps and a few longer stray hairs keep it from reading as a soft
+  // rectangular decal or a uniform Gaussian feather.
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 35; i++) {
+    const x = 25 + random() * 206;
+    ctx.strokeStyle = `rgba(0,0,0,${0.12 + random() * 0.3})`;
+    ctx.lineWidth = 0.5 + random();
+    ctx.beginPath();
+    ctx.moveTo(x, 70 + random() * 70);
+    ctx.lineTo(x + (random() - 0.5) * 5, 380 + random() * 60);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 22; i++) {
+    const x = 28 + random() * 200;
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(x, 25 + random() * 50);
+    ctx.lineTo(x + (random() - 0.5) * 8, 440 + random() * 45);
+    ctx.stroke();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = NoColorSpace;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.name = 'Screen-space bristle impression alpha';
+  return texture;
+}

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { createBrushAtlas } from './brushAtlas.js';
+import { createBrushAtlas, createStrokeStamp } from './brushAtlas.js';
 import { screenVertex, pigmentFragment, lightingLayerFragment, lightingCompositeFragment } from './paintShaders.js';
 import { LightingBuffers } from './LightingBuffers.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 36 },
-  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 36 },
-  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 44 },
+  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 36, strokeBlend: 1 },
+  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 36, strokeBlend: 1 },
+  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 44, strokeBlend: 1 },
   highlight: { opacity: 0.48, brushSize: 1, spill: 1.8, tint: '#ffe8bf', seed: 173, enabled: true },
 };
 
@@ -16,6 +16,7 @@ export class PainterlyRenderer {
     this.renderer = renderer;
     this.enabled = true;
     this.brush = createBrushAtlas();
+    this.strokeStamp = createStrokeStamp();
     this.resolution = new THREE.Vector2(1, 1);
     this.beauty = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
     this.albedo = new THREE.WebGLRenderTarget(1, 1, { samples: 2 });
@@ -81,12 +82,14 @@ export class PainterlyRenderer {
         tOcclusion: { value: this.lighting.wash.texture },
         tGeometry: { value: this.lighting.geometry.texture },
         tDepth: { value: this.lighting.geometry.depthTexture },
+        tStrokeStamp: { value: this.strokeStamp },
         uInverseProjection: this.lighting.spreadMaterial.uniforms.uInverseProjection,
         uBrushSize: { value: settings.brushSize },
         uOpacity: { value: settings.opacity },
         uSpill: { value: settings.spill },
         uSeed: { value: settings.seed },
         uBlockSize: { value: settings.blockSize ?? 36 },
+        uStrokeBlend: { value: settings.strokeBlend ?? 1 },
         uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
       });
       material.defines = { LAYER_KIND: index };
@@ -135,7 +138,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -147,6 +150,7 @@ export class PainterlyRenderer {
     layer.material.uniforms.uSpill.value = s.spill;
     layer.material.uniforms.uSeed.value = s.seed;
     layer.material.uniforms.uBlockSize.value = s.blockSize ?? 36;
+    layer.material.uniforms.uStrokeBlend.value = s.strokeBlend ?? 1;
     layer.material.uniforms.uTint.value.set(s.tint).convertLinearToSRGB();
     if (name === 'occlusion') this.lighting.setOcclusionOptions(s.radius, s.spread);
   }
@@ -192,6 +196,7 @@ export class PainterlyRenderer {
     this.composite.dispose();
     this.lighting.dispose();
     this.brush.dispose();
+    this.strokeStamp.dispose();
     this.quad.dispose();
   }
 }
