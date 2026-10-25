@@ -32,7 +32,7 @@ scene.add(sun, sun.target);
 const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 30);
 camera.position.set(2, 5, 5);
 camera.lookAt(0, 0.35, 0);
-const painter = new PainterlyRenderer(renderer, scene);
+const painter = new PainterlyRenderer(renderer, scene, { paintPatches: false });
 painter.setSize(size, size);
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const read = target => {
@@ -121,8 +121,23 @@ try {
   assert(allTransparent, 'A disabled stroke layer still contains opacity');
   assert(base.every((value, i) => i % 4 === 3 || Math.abs(value - baseOnly[i]) <= 1), 'Disabling every overlay did not recover the base paint');
 
+  // The new pigment-patch compositor consumes a combined copy. It must not
+  // bake its masks, rounding, or palette back into any editable lighting layer.
+  for (const name of names) painter.setLayerOptions(name, { enabled: true });
+  painter.render(scene, camera);
+  const legacyComposite = output();
+  const beforePatches = names.map(name => read(painter.getLayer(name).target));
+  painter.setPatchOptions({ enabled: true });
+  painter.render(scene, camera);
+  assert(equal(base, read(painter.paint)), 'Pigment patches changed the base paint');
+  names.forEach((name, i) => assert(equal(beforePatches[i], read(painter.getLayer(name).target)),
+    `Pigment patches changed the editable ${name} layer`));
+  painter.setPatchOptions({ enabled: false });
+  painter.render(scene, camera);
+  assert(equal(legacyComposite, output()), 'Disabling pigment patches did not recover the previous composite');
+
   const results = { masks, removed, independentRGBA: names, baseUnchanged: true, otherLayersUnchanged: true,
-    physicalMaskUnchanged: true, contactChangedPixels: changed, changesOutsideMask: outside, disabledRecoversBase: true };
+    physicalMaskUnchanged: true, contactChangedPixels: changed, changesOutsideMask: outside, disabledRecoversBase: true, pigmentPatchesPreserveLayers: true, patchToggleRecoversComposite: true };
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify(results, null, 2)}`;
   console.info('Painted lighting layer checks passed', results);

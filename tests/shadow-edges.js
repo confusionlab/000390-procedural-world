@@ -13,7 +13,7 @@ const plane = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStanda
 scene.add(plane, new THREE.HemisphereLight(0xffffff, 0x999999, 2));
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
 camera.position.z = 3;
-const painter = new PainterlyRenderer(renderer, scene);
+const painter = new PainterlyRenderer(renderer, scene, { paintPatches: false });
 painter.setSize(size, size);
 const textures = [];
 const fixture = pixel => {

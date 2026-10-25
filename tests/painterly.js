@@ -20,7 +20,7 @@ light.position.set(0, 0, 3);
 scene.add(light);
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
 camera.position.z = 3;
-const painter = new PainterlyRenderer(renderer, scene);
+const painter = new PainterlyRenderer(renderer, scene, { paintPatches: false });
 painter.setSize(size, size);
 const albedoPlane = painter.albedoScene.children.find(object => object.isMesh);
 const readPaint = () => {

@@ -407,6 +407,18 @@ function createWorld() {
     });
   });
 
+  document.querySelector('#patch-enabled').addEventListener('change', event => {
+    painter.setPatchOptions({ enabled: event.target.checked });
+    requestRender();
+  });
+  document.querySelectorAll('[data-patch-option]').forEach(input => {
+    input.addEventListener('input', () => {
+      painter.setPatchOptions({ [input.dataset.patchOption]: Number(input.value) });
+      input.parentElement.querySelector('output').value = input.value;
+      requestRender();
+    });
+  });
+
   const layerSelect = document.querySelector('#lighting-layer');
   const layerEnabled = document.querySelector('#layer-enabled');
   const layerTint = document.querySelector('#layer-tint');

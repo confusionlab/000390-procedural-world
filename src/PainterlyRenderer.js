@@ -3,6 +3,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { createBrushAtlas, createStrokeStamp } from './brushAtlas.js';
 import { screenVertex, pigmentFragment, lightingLayerFragment, lightingCompositeFragment } from './paintShaders.js';
 import { LightingBuffers } from './LightingBuffers.js';
+import { PigmentPatches } from './PigmentPatches.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
   occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1 },
@@ -12,7 +13,7 @@ export const LIGHTING_LAYER_DEFAULTS = {
 };
 
 export class PainterlyRenderer {
-  constructor(renderer, scene) {
+  constructor(renderer, scene, { paintPatches = true } = {}) {
     this.renderer = renderer;
     this.enabled = true;
     this.brush = createBrushAtlas();
@@ -112,6 +113,8 @@ export class PainterlyRenderer {
       uView: { value: 0 },
     });
     this.quad = new FullScreenQuad(this.pigment);
+    this.combined = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.patches = new PigmentPatches(this.brush, this.strokeStamp, { enabled: paintPatches });
   }
 
   setSize(width, height) {
@@ -123,15 +126,24 @@ export class PainterlyRenderer {
     }
     for (const layer of Object.values(this.layers)) layer.target.setSize(Math.round(width), Math.round(height));
     this.lighting.setSize(width, height);
+    this.combined.setSize(Math.round(width), Math.round(height));
+    this.patches.setSize(width, height);
   }
 
   setOptions({ steps, brushSize, spill }) {
-    if (steps !== undefined) this.pigment.uniforms.uSteps.value = steps;
+    if (steps !== undefined) {
+      this.pigment.uniforms.uSteps.value = steps;
+      this.patches.setOptions({ steps });
+    }
     if (brushSize !== undefined) this.pigment.uniforms.uBrushSize.value = brushSize;
     // Keep the original global spill API as a convenience; layer controls use
     // setLayerOptions so one layer never changes another layer's parameters.
     if (spill !== undefined) for (const name of Object.keys(this.layers)) this.setLayerOptions(name, { spill });
   }
+
+  setPatchOptions(options) { this.patches.setOptions(options); }
+
+  getPigmentBatch(index) { return this.patches.getBatch(index); }
 
   getLayer(name) {
     if (!this.layers[name]) throw new RangeError(`Unknown lighting layer: ${name}`);
@@ -187,9 +199,11 @@ export class PainterlyRenderer {
       this.quad.material = layer.material;
       this.quad.render(renderer);
     }
-    renderer.setRenderTarget(null);
+    const paintPatches = this.patches.settings.enabled && this.composite.uniforms.uView.value === 0;
+    renderer.setRenderTarget(paintPatches ? this.combined : null);
     this.quad.material = this.composite;
     this.quad.render(renderer);
+    if (paintPatches) this.patches.render(renderer, this.combined.texture);
   }
 
   dispose() {
@@ -199,6 +213,8 @@ export class PainterlyRenderer {
     for (const layer of Object.values(this.layers)) { layer.target.dispose(); layer.material.dispose(); }
     this.composite.dispose();
     this.lighting.dispose();
+    this.patches.dispose();
+    this.combined.dispose();
     this.brush.dispose();
     this.strokeStamp.dispose();
     this.quad.dispose();

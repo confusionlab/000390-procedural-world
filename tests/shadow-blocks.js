@@ -17,7 +17,7 @@ light.position.z = 3;
 scene.add(light);
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
 camera.position.z = 3;
-const painter = new PainterlyRenderer(renderer, scene);
+const painter = new PainterlyRenderer(renderer, scene, { paintPatches: false });
 painter.setSize(size, size);
 const textures = [];
 const field = (width, height, value) => {
