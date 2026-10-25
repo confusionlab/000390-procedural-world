@@ -424,13 +424,17 @@ function createWorld() {
   const layerTint = document.querySelector('#layer-tint');
   function updateLayerControls() {
     const settings = painter.getLayer(layerSelect.value).settings;
-    document.querySelectorAll('[data-layer-option]').forEach(input => {
-      input.value = settings[input.dataset.layerOption]
-        ?? ({ radius: 1.05, strokeBlend: 1, edgeWidth: 0, edgeStrength: 0, textureStrength: 1 }[input.dataset.layerOption] ?? 36);
+    document.querySelectorAll('[data-layer-option], [data-highlight-option]').forEach(input => {
+      const option = input.dataset.layerOption ?? input.dataset.highlightOption;
+      input.value = settings[option]
+        ?? ({ radius: 1.05, spread: 36, blockSize: 36, strokeBlend: 1, textureStrength: 1 }[option] ?? 0);
       input.parentElement.querySelector('output').value = input.value;
     });
     layerEnabled.checked = settings.enabled;
     layerTint.value = settings.tint;
+    ['width', 'edge', 'accent', 'surface'].forEach(key => {
+      document.querySelector(`#highlight-${key}-row`).hidden = layerSelect.value !== 'highlight';
+    });
     document.querySelector('#ao-texture-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-spread-row').hidden = layerSelect.value !== 'occlusion';
@@ -446,9 +450,9 @@ function createWorld() {
       && !['composite', 'base'].includes(event.target.value));
     requestRender();
   });
-  document.querySelectorAll('[data-layer-option]').forEach(input => {
+  document.querySelectorAll('[data-layer-option], [data-highlight-option]').forEach(input => {
     input.addEventListener('input', () => {
-      painter.setLayerOptions(layerSelect.value, { [input.dataset.layerOption]: Number(input.value) });
+      painter.setLayerOptions(layerSelect.value, { [input.dataset.layerOption ?? input.dataset.highlightOption]: Number(input.value) });
       input.parentElement.querySelector('output').value = input.value;
       requestRender();
     });

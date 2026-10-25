@@ -446,7 +446,7 @@ export const lightingCompositeFragment = /* glsl */ `
     if (uView == 2) result = over(uPaper, contact);
     if (uView == 3) result = over(uPaper, castInk);
     if (uView == 4) result = over(uPaper, tonal);
-    if (uView == 5) result = over(uPaper, light);
+    if (uView == 5) result = over(uPaper * vec3(0.22, 0.26, 0.30), light);
     gl_FragColor = vec4(result, 1.0);
   }
 `;

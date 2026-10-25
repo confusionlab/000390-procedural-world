@@ -4,12 +4,13 @@ import { createBrushAtlas, createStrokeStamp } from './brushAtlas.js';
 import { screenVertex, pigmentFragment, lightingLayerFragment, lightingCompositeFragment } from './paintShaders.js';
 import { LightingBuffers } from './LightingBuffers.js';
 import { PigmentPatches } from './PigmentPatches.js';
+import { highlightGuideFragment, highlightStrokeFragment } from './HighlightStrokes.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
   occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1, textureStrength: 2 },
   castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1 },
   tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1 },
-  highlight: { opacity: 0.48, brushSize: 1, spill: 1.8, tint: '#ffe8bf', seed: 173, enabled: true },
+  highlight: { opacity: 0.82, brushSize: 1, spill: 1.2, tint: '#fff1d5', seed: 173, enabled: true, edgeWidth: 2, edgeStrength: 1, accentFrequency: 0.7, surfaceStrength: 0.15 },
 };
 
 export class PainterlyRenderer {
@@ -73,13 +74,22 @@ export class PainterlyRenderer {
       uSteps: { value: 4 },
       uPaper: { value: scene.background.clone().convertLinearToSRGB() },
     });
+    this.highlightGuide = new THREE.WebGLRenderTarget(1, 1, {
+      depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    });
+    this.highlightGuide.texture.name = 'Calculated edge / accent eligibility / surface light / edge tangent';
+    this.highlightLights = [];
+    scene.traverse(object => { if (object.isDirectionalLight) this.highlightLights.push(object); });
+    this.keyPosition = new THREE.Vector3();
+    this.keyTarget = new THREE.Vector3();
     this.layers = {};
     Object.entries(LIGHTING_LAYER_DEFAULTS).forEach(([name, defaults], index) => {
       const settings = { ...defaults };
       const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
       target.texture.name = `${name}: independent RGBA paint strokes`;
-      const material = shader(lightingLayerFragment, {
+      const material = shader(index === 3 ? highlightStrokeFragment : lightingLayerFragment, {
         tPaint: { value: this.paint.texture },
+        tHighlightGuide: { value: this.highlightGuide.texture },
         tOcclusion: { value: this.lighting.wash.texture },
         tGeometry: { value: this.lighting.geometry.texture },
         tDepth: { value: this.lighting.geometry.depthTexture },
@@ -94,14 +104,24 @@ export class PainterlyRenderer {
         uTextureStrength: { value: settings.textureStrength ?? 1 },
         uEdgeWidth: { value: settings.edgeWidth ?? 0 },
         uEdgeStrength: { value: settings.edgeStrength ?? 0 },
+        uAccentFrequency: { value: settings.accentFrequency ?? 0 },
+        uSurfaceStrength: { value: settings.surfaceStrength ?? 0 },
         uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
       });
       material.defines = { LAYER_KIND: index };
       material.name = `${name} strokes`;
       this.layers[name] = { target, texture: target.texture, material, settings,
-        maskTexture: index === 0 ? this.lighting.wash.texture : index === 1 ? this.lighting.geometry.texture : this.paint.texture,
+        maskTexture: index === 0 ? this.lighting.wash.texture : index === 1 ? this.lighting.geometry.texture : index === 3 ? this.highlightGuide.texture : this.paint.texture,
         sourceMaskTexture: index === 0 ? this.lighting.occlusion.texture : undefined,
-        maskChannel: index === 0 ? 'r (broad occlusion)' : 'a' };
+        maskChannel: index === 0 ? 'r (broad occlusion)' : index === 3 ? 'rgb (calculated edges, accent eligibility, lit surfaces)' : 'a' };
+    });
+    this.highlightMeasurement = shader(highlightGuideFragment, {
+      tPaint: { value: this.paint.texture }, tGeometry: { value: this.lighting.geometry.texture },
+      tDepth: { value: this.lighting.geometry.depthTexture }, tVisibility: { value: this.lighting.occlusion.texture },
+      uInverseProjection: this.lighting.spreadMaterial.uniforms.uInverseProjection,
+      uGeometryResolution: { value: new THREE.Vector2(1, 1) },
+      uKeyDirection: { value: new THREE.Vector3(0, 1, 0) }, uKeyStrength: { value: 0 },
+      uEdgeWidth: this.layers.highlight.material.uniforms.uEdgeWidth,
     });
     this.lighting.setOcclusionOptions(this.layers.occlusion.settings.radius, this.layers.occlusion.settings.spread);
     this.composite = shader(lightingCompositeFragment, {
@@ -130,6 +150,8 @@ export class PainterlyRenderer {
     this.lighting.setSize(width, height);
     this.patchedBase.setSize(Math.round(width), Math.round(height));
     this.patches.setSize(width, height);
+    this.highlightGuide.setSize(Math.round(width), Math.round(height));
+    this.highlightMeasurement.uniforms.uGeometryResolution.value.set(this.lighting.geometry.width, this.lighting.geometry.height);
   }
 
   setOptions({ steps, brushSize, spill }) {
@@ -154,7 +176,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], accentFrequency: [0, 1], surfaceStrength: [0, 1] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -170,6 +192,8 @@ export class PainterlyRenderer {
     layer.material.uniforms.uTextureStrength.value = s.textureStrength ?? 1;
     layer.material.uniforms.uEdgeWidth.value = s.edgeWidth ?? 0;
     layer.material.uniforms.uEdgeStrength.value = s.edgeStrength ?? 0;
+    layer.material.uniforms.uAccentFrequency.value = s.accentFrequency ?? 0;
+    layer.material.uniforms.uSurfaceStrength.value = s.surfaceStrength ?? 0;
     layer.material.uniforms.uTint.value.set(s.tint).convertLinearToSRGB();
     if (name === 'occlusion') this.lighting.setOcclusionOptions(s.radius, s.spread);
   }
@@ -202,6 +226,20 @@ export class PainterlyRenderer {
     const paintPatches = this.patches.settings.enabled;
     if (paintPatches) this.patches.render(renderer, this.paint.texture, this.patchedBase);
     this.composite.uniforms.tPaint.value = paintPatches ? this.patchedBase.texture : this.paint.texture;
+    let key = null;
+    for (const light of this.highlightLights) {
+      if (light.visible && light.intensity > (key?.intensity ?? 0)) key = light;
+    }
+    const hu = this.highlightMeasurement.uniforms;
+    hu.uKeyStrength.value = key ? 1 - Math.exp(-key.intensity * 0.5) : 0;
+    if (key) {
+      key.getWorldPosition(this.keyPosition);
+      key.target.getWorldPosition(this.keyTarget);
+      hu.uKeyDirection.value.copy(this.keyPosition).sub(this.keyTarget).normalize().transformDirection(camera.matrixWorldInverse);
+    }
+    renderer.setRenderTarget(this.highlightGuide);
+    this.quad.material = this.highlightMeasurement;
+    this.quad.render(renderer);
     // Lighting retains its original pigment/band inputs and independent RGBA
     // targets. Only the base underneath those overlays changes.
     for (const layer of Object.values(this.layers)) {
@@ -221,6 +259,8 @@ export class PainterlyRenderer {
     for (const layer of Object.values(this.layers)) { layer.target.dispose(); layer.material.dispose(); }
     this.composite.dispose();
     this.lighting.dispose();
+    this.highlightGuide.dispose();
+    this.highlightMeasurement.dispose();
     this.patches.dispose();
     this.patchedBase.dispose();
     this.brush.dispose();
