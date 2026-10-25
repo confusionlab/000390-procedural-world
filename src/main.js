@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PainterlyRenderer } from './PainterlyRenderer.js';
 import { createRoomShell, addWindowDaylight } from './roomShell.js';
 import './style.css';
+import { PaintInspector } from './inspector/PaintInspector.js';
 
 const host = document.querySelector('#scene');
 
@@ -298,6 +299,7 @@ function createWorld() {
   addWindowDaylight(scene);
 
   const painter = new PainterlyRenderer(renderer, scene);
+  let inspector = null;
 
   // Render only while the view is changing. A still room needs no idle GPU work.
   let animationFrame = 0;
@@ -343,6 +345,7 @@ function createWorld() {
     }
     const moved = controls.update();
     painter.render(scene, camera);
+    inspector?.render();
     if (moved || transition) requestRender();
   }
 
@@ -499,6 +502,9 @@ function createWorld() {
     requestRender();
   }
   new ResizeObserver(resize).observe(host);
+  if (new URLSearchParams(location.search).has('inspect')) {
+    inspector = new PaintInspector({ painter, renderer, host, requestRender, setView });
+  }
   resize();
   host.dataset.ready = 'true';
 }

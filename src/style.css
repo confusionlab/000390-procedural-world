@@ -16,6 +16,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid #53674d; outline-offs
 .edition { font-size: 9px; letter-spacing: 1.8px; color: #777d72; }
 .paint-toolbar { position: absolute; right: 42px; top: 103px; z-index: 2; }
 .paint-buttons { display: flex; justify-content: flex-end; }
+.inspector-entry { align-self: center; margin-right: 12px; color: #65735c; font-size: 10px; text-decoration: none; padding: 7px 9px; border-radius: 4px; background: #f6f4edeb; }
+.inspector-entry:hover { background: #fffdf5; }
 .paint-buttons button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border: 1px solid #b3b5a34d; background: #f6f4edeb; font-size: 10px; }
 .paint-buttons button:hover { background: #fffdf5; }
 #paint-toggle { padding: 0 12px; border-radius: 7px 0 0 7px; }

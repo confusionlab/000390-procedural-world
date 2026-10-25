@@ -27,6 +27,23 @@ Cabinet bodies, shaker frames, handles, pantry panels, the bench, and the small 
 
 ## Screen-space paint
 
+### Paint anatomy inspector (experimental branch)
+
+Open **Inspect layers** or visit [http://localhost:3900/?inspect](http://localhost:3900/?inspect).
+The normal room remains available at `/`.
+
+- **Layer stack** separates the actual base, tonal, cast-shadow, AO, and highlight buffers into clickable image planes. Their separation is explanatory, not world depth.
+- **Inspect a pass** exposes the scene lighting, base atlas, pigment IDs and rounded masks, pigment contour coat, tonal stamps, cast-shadow body and boundary, contact/AO, and highlights.
+- **Stroke colors** instruments the original shader loops, assigning colors to their grid anchor IDs. Overlaps mix; gain makes weak contributions easier to inspect. This view shows stamp contributions before normalization and final mixing, excluding smooth underpainting. It is not an alternative reconstruction of the final painting.
+- **Before final gate** removes the contribution's last energy/opacity multiplier. It preserves geometry-dependent orientation, contour-search tests, and brush UVs. Contour footprints therefore remain local to their original search regions. Highlights can change width across the image, and shadow frames can depend on the receiver, so an ID does not imply one rigid, persistent dab.
+- **Pick one impression** then click a colored region to isolate its strongest contributing anchor. Switch between colored contributions and footprints with that selection retained. The density control reveals every second or third row and column without changing the actual anchor spacing. **Underpainting** isolates the smooth gap-filling part of the three shadow passes.
+- **Driving mask** shows the original measurements (highlight RGB: specular, bounce, direct diffuse), or the selected pigment's rounded mask. **Actual paint** shows the original RGBA pass; for the pigment contour component this includes its selected pigment fill.
+- **Build the image** adds the same production buffers in their actual source-over order. The base already includes quantized direct lighting; overlays add the painterly lighting treatment.
+
+There are no persistent 3D stroke meshes. The inspector compiles separate diagnostic variants of the existing shader source, recording the actual stamp UVs and weights. Production materials and buffers are not modified. The atlas pass samples pre-baked texture marks, and pigment interiors are filled masks rather than discrete live strokes.
+
+With the dev server running, `/tests/inspector.html` checks every diagnostic shader, stable frames, gated versus raw footprint coverage, GPU anchor picking and isolation, unchanged production buffers/material source, and exact agreement between the completed build-up and production composite.
+
 The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer alone. Highlights use a darker matte so their pale brushwork remains visible. Shadow layers have **Shadow block size** and **Stroke overlap** controls. Overlap defaults to 1 (layered brush impressions); 0 shows the hard block guide. Corners/contact has **AO brush texture** (0–4, default 2): 0 gives a smooth wash, 1 matches the previous brush treatment, and 2 doubles its texture contrast without changing the layer’s opacity setting. It also has **AO reach** in scene meters and **Shadow spread** in CSS pixels. Cast shadows have **Shadow edge width** (0–16 CSS pixels, default 8) and **Shadow edge paint** (0–1) to control the brushed boundary. Either set to 0 restores the original sharp edge.
 
 `src/PainterlyRenderer.js` keeps these stages separate:
