@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { PainterlyRenderer } from '../src/PainterlyRenderer.js';
+
+// Controlled fields isolate the two reported problems: a narrow corner line,
+// and a smooth AO gradient that previously became three contour bands.
+const size = 192;
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize(size, size);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#edeae3');
+const material = new THREE.MeshStandardMaterial({ color: '#e4dfcf', roughness: 1 });
+const plane = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), material);
+plane.receiveShadow = true;
+scene.add(plane);
+const light = new THREE.DirectionalLight('#ffffff', 4);
+light.position.z = 3;
+scene.add(light);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+camera.position.z = 3;
+const painter = new PainterlyRenderer(renderer, scene);
+painter.setSize(size, size);
+const textures = [];
+const field = (width, height, value) => {
+  const bytes = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4;
+    bytes[i] = bytes[i + 1] = bytes[i + 2] = bytes[i + 3] = value(x, y);
+  }
+  const texture = new THREE.DataTexture(bytes, width, height);
+  texture.needsUpdate = true;
+  textures.push(texture);
+  return texture;
+};
+const read = target => {
+  const bytes = new Uint8Array(target.width * target.height * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, bytes);
+  return bytes;
+};
+const equal = (a, b) => a.every((value, i) => value === b[i]);
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+try {
+  painter.render(scene, camera);
+  const line = field(size, size, x => Math.abs(x - size / 2) < 3 ? 80 : 255);
+  const lighting = painter.lighting;
+  lighting.setOcclusionOptions(1.05, 0);
+  lighting.renderWash(renderer, camera, line);
+  const narrow = read(lighting.wash);
+  lighting.setOcclusionOptions(1.05, 36);
+  lighting.renderWash(renderer, camera, line);
+  const broad = read(lighting.wash);
+  const count = bytes => bytes.filter((value, i) => i % 4 === 0 && value > 16).length;
+  const narrowArea = count(narrow);
+  const broadArea = count(broad);
+  assert(broadArea > narrowArea * 3, 'The broad wash does not spread beyond the narrow AO source');
+  assert(broad[0] === 0, 'The wash filled the whole image instead of staying near the source');
+
+  const layer = painter.getLayer('occlusion');
+  const gradient = field(size, size, (x, y) => Math.round(y / (size - 1) * 255));
+  const flatBrush = field(1, 1, () => 128);
+  // A flat atlas removes fine grain so we can measure the actual block shapes.
+  layer.material.uniforms.tOcclusion = { value: gradient };
+  layer.material.uniforms.tBrush = { value: flatBrush };
+  painter.setLayerOptions('occlusion', { opacity: 1, spill: 0, blockSize: 32 });
+  painter.render(scene, camera);
+  const first = read(layer.target);
+  const base = read(painter.paint);
+  const others = ['castShadow', 'tonalShadow', 'highlight'].map(name => read(painter.getLayer(name).target));
+  const values = new Set();
+  let sameNeighbors = 0;
+  let neighborCount = 0;
+  let rowTransitions = 0;
+  for (let y = 10; y < size - 10; y++) for (let x = 10; x < size - 11; x++) {
+    const i = (y * size + x) * 4 + 3;
+    values.add(first[i]);
+    if (first[i] === first[i + 4]) sameNeighbors++;
+    neighborCount++;
+    if (y === size / 2 && first[i] !== first[i + 4]) rowTransitions++;
+  }
+  const flatFraction = sameNeighbors / neighborCount;
+  assert(values.size > 12, 'The shadow still collapses to a few global coverage bands');
+  assert(flatFraction > 0.85, 'Coverage varies per pixel instead of holding a value inside each block');
+  assert(rowTransitions >= 3 && rowTransitions < 20, 'A vertical AO gradient did not produce independent blocks across the screen');
+  painter.render(scene, camera);
+  assert(equal(first, read(layer.target)), 'The block shapes move at rest');
+  painter.setLayerOptions('occlusion', { seed: 71 });
+  painter.render(scene, camera);
+  const changed = read(layer.target);
+  let different = 0;
+  for (let i = 3; i < first.length; i += 4) if (first[i] !== changed[i]) different++;
+  assert(different > size * size * 0.2, 'The block seed does not vary the individual strokes');
+  assert(equal(base, read(painter.paint)), 'Changing a block seed changed the base paint');
+  ['castShadow', 'tonalShadow', 'highlight'].forEach((name, i) => {
+    assert(equal(others[i], read(painter.getLayer(name).target)), `Changing AO blocks changed ${name}`);
+  });
+  const result = { narrowArea, broadArea, spreadRatio: Number((broadArea / narrowArea).toFixed(2)),
+    blockAlphaValues: values.size, flatNeighborFraction: Number(flatFraction.toFixed(3)),
+    rowTransitions, seedChangedPixels: different, stableAtRest: true, otherLayersUnchanged: true };
+  document.body.dataset.status = 'passed';
+  document.querySelector('#results').textContent = `PASS\n${JSON.stringify(result, null, 2)}`;
+  console.info('Broad shadow block checks passed', result);
+} catch (error) {
+  document.body.dataset.status = 'failed';
+  document.querySelector('#results').textContent = `FAIL: ${error.message}`;
+  console.error(error);
+} finally {
+  for (const texture of textures) texture.dispose();
+  painter.dispose();
+  plane.geometry.dispose();
+  material.dispose();
+  renderer.dispose();
+}

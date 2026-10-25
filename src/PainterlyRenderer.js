@@ -5,9 +5,9 @@ import { screenVertex, pigmentFragment, lightingLayerFragment, lightingComposite
 import { LightingBuffers } from './LightingBuffers.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.85, brushSize: 0.85, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 0.45 },
-  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true },
-  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true },
+  occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 36 },
+  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 36 },
+  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 44 },
   highlight: { opacity: 0.48, brushSize: 1, spill: 1.8, tint: '#ffe8bf', seed: 173, enabled: true },
 };
 
@@ -78,20 +78,25 @@ export class PainterlyRenderer {
       target.texture.name = `${name}: independent RGBA paint strokes`;
       const material = shader(lightingLayerFragment, {
         tPaint: { value: this.paint.texture },
-        tOcclusion: { value: this.lighting.occlusion.texture },
+        tOcclusion: { value: this.lighting.wash.texture },
         tGeometry: { value: this.lighting.geometry.texture },
+        tDepth: { value: this.lighting.geometry.depthTexture },
+        uInverseProjection: this.lighting.spreadMaterial.uniforms.uInverseProjection,
         uBrushSize: { value: settings.brushSize },
         uOpacity: { value: settings.opacity },
         uSpill: { value: settings.spill },
         uSeed: { value: settings.seed },
+        uBlockSize: { value: settings.blockSize ?? 36 },
         uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
       });
       material.defines = { LAYER_KIND: index };
       material.name = `${name} strokes`;
       this.layers[name] = { target, texture: target.texture, material, settings,
-        maskTexture: index === 0 ? this.lighting.occlusion.texture : index === 1 ? this.lighting.geometry.texture : this.paint.texture,
-        maskChannel: index === 0 ? 'r (visibility; invert for occlusion)' : 'a' };
+        maskTexture: index === 0 ? this.lighting.wash.texture : index === 1 ? this.lighting.geometry.texture : this.paint.texture,
+        sourceMaskTexture: index === 0 ? this.lighting.occlusion.texture : undefined,
+        maskChannel: index === 0 ? 'r (broad occlusion)' : 'a' };
     });
+    this.lighting.setOcclusionOptions(this.layers.occlusion.settings.radius, this.layers.occlusion.settings.spread);
     this.composite = shader(lightingCompositeFragment, {
       tPaint: { value: this.paint.texture },
       tOcclusionLayer: { value: this.layers.occlusion.texture },
@@ -130,7 +135,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.05, 1.2] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -141,8 +146,9 @@ export class PainterlyRenderer {
     layer.material.uniforms.uBrushSize.value = s.brushSize;
     layer.material.uniforms.uSpill.value = s.spill;
     layer.material.uniforms.uSeed.value = s.seed;
+    layer.material.uniforms.uBlockSize.value = s.blockSize ?? 36;
     layer.material.uniforms.uTint.value.set(s.tint).convertLinearToSRGB();
-    if (name === 'occlusion') this.lighting.aoMaterial.uniforms.radius.value = s.radius;
+    if (name === 'occlusion') this.lighting.setOcclusionOptions(s.radius, s.spread);
   }
 
   setLayerView(name = 'composite') {

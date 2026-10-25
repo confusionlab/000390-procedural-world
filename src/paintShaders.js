@@ -102,11 +102,14 @@ export const lightingLayerFragment = /* glsl */ `
   uniform sampler2D tBrush;
   uniform sampler2D tOcclusion;
   uniform sampler2D tGeometry;
+  uniform sampler2D tDepth;
+  uniform mat4 uInverseProjection;
   uniform vec2 uResolution;
   uniform float uBrushSize;
   uniform float uSpill;
   uniform float uOpacity;
   uniform float uSeed;
+  uniform float uBlockSize;
   uniform vec3 uTint;
   varying vec2 vUv;
   ${brushHelpers}
@@ -114,8 +117,8 @@ export const lightingLayerFragment = /* glsl */ `
   float coverage(vec2 uv) {
     float surface = smoothstep(0.4, 0.9, texture2D(tAlbedo, uv).a);
     #if LAYER_KIND == 0
-      float amount = 1.0 - texture2D(tOcclusion, uv).r;
-      return clamp(pow(max(amount - 0.04, 0.0), 0.8) * 1.5, 0.0, 1.0) * surface;
+      float amount = max(texture2D(tOcclusion, uv).r - 0.025, 0.0);
+      return (1.0 - exp(-amount * 4.0)) * surface;
     #elif LAYER_KIND == 1
       return texture2D(tGeometry, uv).a * surface;
     #elif LAYER_KIND == 2
@@ -125,11 +128,50 @@ export const lightingLayerFragment = /* glsl */ `
     #endif
   }
 
+  vec2 blockSite(vec2 id) {
+    vec2 jitter = vec2(hash(id + uSeed), hash(id + uSeed + 73.0));
+    return (id + 0.5 + (jitter - 0.5) * 0.8) * uBlockSize;
+  }
+
+  vec3 positionAt(vec2 uv, float depth) {
+    vec4 p = uInverseProjection * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+  }
+
+  float blockCoverage(vec2 site, vec2 receiverUv, float fallback) {
+    float depth = texture2D(tDepth, receiverUv).r;
+    if (depth >= 1.0) return 0.0;
+    vec3 normal = normalize(texture2D(tGeometry, receiverUv).rgb * 2.0 - 1.0);
+    vec3 position = positionAt(receiverUv, depth);
+    float sum = 0.0;
+    float count = 0.0;
+    for (int i = 0; i < 5; i++) {
+      vec2 offset = vec2(0.0);
+      if (i == 1) offset = vec2(-0.24, 0.11);
+      if (i == 2) offset = vec2(0.23, -0.13);
+      if (i == 3) offset = vec2(-0.12, -0.24);
+      if (i == 4) offset = vec2(0.13, 0.24);
+      vec2 uv = clamp((site + offset * uBlockSize) / uResolution, vec2(0.0), vec2(1.0));
+      float sampleDepth = texture2D(tDepth, uv).r;
+      vec3 sampleNormal = normalize(texture2D(tGeometry, uv).rgb * 2.0 - 1.0);
+      vec3 delta = positionAt(uv, sampleDepth) - position;
+      float compatible = step(0.96, dot(normal, sampleNormal))
+        * (1.0 - step(0.16, abs(dot(delta, normal))))
+        * (1.0 - step(0.99999, sampleDepth));
+      sum += coverage(uv) * compatible;
+      count += compatible;
+    }
+    // Fine silhouettes can be smaller than a block. Keep their slight stroke
+    // spill, but do not borrow shading from an unrelated foreground surface.
+    return count > 0.0 ? sum / count : fallback * 0.55;
+  }
+
   void main() {
     vec2 p = vUv * uResolution;
     vec2 phase = vec2(uSeed * 13.0, uSeed * 29.0);
     float marks = brushField(p + phase, float(LAYER_KIND), 1.0);
     float strongest = 0.0;
+    vec2 receiverUv = vUv;
     vec3 pigment = texture2D(tPaint, vUv).rgb;
     for (int i = 0; i < 5; i++) {
       vec2 direction = vec2(0.0);
@@ -141,17 +183,37 @@ export const lightingLayerFragment = /* glsl */ `
       float amount = coverage(uv);
       if (amount > strongest) {
         strongest = amount;
+        receiverUv = uv;
         pigment = texture2D(tPaint, uv).rgb;
       }
     }
-    // Deliberate batches of dry-brush coverage, rather than a smooth black AO
-    // multiplication. Each layer has a different field, phase, tint and scale.
-    float batches = floor(clamp(strongest + (marks - 0.5) * 0.1, 0.0, 1.0) * 3.0 + 0.5) / 3.0;
-    float alpha = clamp(batches * uOpacity * (0.6 + marks * 0.5), 0.0, 1.0);
     #if LAYER_KIND == 3
+      float batches = floor(clamp(strongest + (marks - 0.5) * 0.1, 0.0, 1.0) * 3.0 + 0.5) / 3.0;
+      float alpha = clamp(batches * uOpacity * (0.6 + marks * 0.5), 0.0, 1.0);
       vec3 ink = min(mix(pigment, uTint, 0.3) + vec3(0.035, 0.02, 0.005), vec3(1.0));
     #else
-      vec3 ink = pigment * uTint;
+      // Irregular Voronoi polygons simplify the screen into actual shadow
+      // blocks. One mask value per block replaces the old AO contour bands.
+      vec2 grid = floor(p / uBlockSize);
+      float nearest = 1e20;
+      vec2 id = grid;
+      vec2 site = p;
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 candidateId = grid + vec2(float(x), float(y));
+        vec2 candidate = blockSite(candidateId);
+        float distance2 = dot(candidate - p, candidate - p);
+        if (distance2 < nearest) { nearest = distance2; id = candidateId; site = candidate; }
+      }
+      float random = hash(id + uSeed + 157.0);
+      float angle = (random - 0.5) * 1.4;
+      mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+      vec2 strokeUv = rotation * (p - site) + phase + id * vec2(71.0, 103.0);
+      marks = brushField(strokeUv, float(LAYER_KIND), random * 3.0);
+      float block = blockCoverage(site, receiverUv, strongest);
+      float surface = smoothstep(0.4, 0.9, texture2D(tAlbedo, receiverUv).a);
+      float alpha = clamp(block * surface * uOpacity * (0.78 + random * 0.22)
+        * (0.82 + marks * 0.26), 0.0, 1.0);
+      vec3 ink = pigment * uTint * (0.95 + random * 0.1);
     #endif
     gl_FragColor = vec4(ink, alpha);
   }
