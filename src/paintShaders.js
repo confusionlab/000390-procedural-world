@@ -169,6 +169,37 @@ export const lightingLayerFragment = /* glsl */ `
     return count > 0.0 ? sum / count : fallback * 0.55;
   }
 
+  // A frame sampled at a fixed screen-space stroke anchor, not at every
+  // moving fragment. Local coordinates keep brush phase coherent as the
+  // contour bends, instead of rotating a global texture into noisy streaks.
+  vec3 contourFrame(vec2 site, vec2 receiverUv, float span) {
+    vec2 uv = clamp(site / uResolution, vec2(0.0), vec2(1.0));
+    float depth = texture2D(tDepth, receiverUv).r;
+    vec3 position = positionAt(receiverUv, depth);
+    vec3 normal = normalize(texture2D(tGeometry, receiverUv).rgb * 2.0 - 1.0);
+    vec3 albedo = texture2D(tAlbedo, receiverUv).rgb;
+    float center = coverage(uv);
+    vec2 gradient = vec2(0.0);
+    float mean = 0.0;
+    float weights = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float angle = float(i) * 0.7853981634;
+      vec2 direction = vec2(cos(angle), sin(angle));
+      vec2 sampleUv = clamp((site + direction * span) / uResolution, vec2(0.0), vec2(1.0));
+      float sampleDepth = texture2D(tDepth, sampleUv).r;
+      vec4 geometry = texture2D(tGeometry, sampleUv);
+      float samePlane = step(0.97, dot(normal, normalize(geometry.rgb * 2.0 - 1.0)))
+        * (1.0 - smoothstep(0.025, 0.10, abs(dot(positionAt(sampleUv, sampleDepth) - position, normal))))
+        * (1.0 - smoothstep(0.025, 0.09, length(texture2D(tAlbedo, sampleUv).rgb - albedo)))
+        * (1.0 - step(0.99999, sampleDepth));
+      float value = mix(center, coverage(sampleUv), samePlane);
+      gradient += direction * (value - center);
+      mean += value * samePlane;
+      weights += samePlane;
+    }
+    return vec3(gradient / 4.0, weights > 0.0 ? mean / weights : center);
+  }
+
   #if LAYER_KIND == 1
   // Repaint only the cast-shadow boundary, including the sharp transition
   // already present in the base pigment. Samples must share a receiving plane
@@ -232,16 +263,41 @@ export const lightingLayerFragment = /* glsl */ `
     }
     if (hi - lo < 0.2 || litWeight < 0.05 || shadeWeight < 0.05) return vec4(0.0);
     float amount = shadowSum / max(total, 0.001);
-    // Match the quiet shading strokes with one stable screen-space brush
-    // direction. A noisy per-pixel shadow gradient would make the tips crawl.
-    vec2 tangent = vec2(0.987, 0.16);
-    // A row of loaded brush tips follows the measured edge. Only the narrow
-    // boundary picks up their uneven ends; there is no grain over the shadow.
-    float along = dot(p, tangent) / max(uBlockSize * 0.7 * uBrushSize, 1.0);
-    float tip = texture2D(tStrokeStamp, vec2(0.5, fract(along + uSeed * 0.017))).a;
-    float broad = brushField(p, 1.0, uSeed * 0.01);
-    float offset = (tip - 0.7) * 0.18 + (broad - 0.5) * 0.35;
-    float paintedAmount = smoothstep(0.22 + offset, 0.78 + offset, amount);
+    // Anchor several short loaded-brush impressions along the local contour.
+    // Their long axis is tangent to the shadow; the irregular side is its edge.
+    float spacing = max(12.0, uBlockSize * 0.45 * uBrushSize);
+    vec2 grid = floor(p / spacing);
+    float strokeSum = 0.0;
+    float strokeWeight = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 id = grid + vec2(float(x), float(y));
+      vec2 site = (id + 0.5) * spacing;
+      vec3 frame = contourFrame(site, vUv, spacing * 0.8);
+      float slope = length(frame.xy);
+      if (slope > 0.04) {
+        vec2 edgeNormal = frame.xy / slope;
+        vec2 tangent = vec2(-edgeNormal.y, edgeNormal.x);
+        // Project the anchor onto this local piece of the shadow boundary.
+        float distance = clamp((frame.z - 0.5) * spacing * 0.8 / slope, -spacing * 0.8, spacing * 0.8);
+        vec2 edgeSite = site - edgeNormal * distance;
+        vec2 delta = p - edgeSite;
+        float across = dot(delta, edgeNormal);
+        float along = dot(delta, tangent);
+        float longitudinal = along / (spacing * 1.6) + 0.5;
+        float weight = texture2D(tStrokeStamp, vec2(0.5, longitudinal)).a
+          * (1.0 - smoothstep(spacing * 0.7, spacing * 1.05, length(p - site)));
+        // Read the loaded brush's side, rather than repeating its end tips
+        // across the edge. Each dab has a stable phase in its own local frame.
+        float side = texture2D(tStrokeStamp, vec2(0.15, longitudinal)).a;
+        float shift = (side - 0.5) * uEdgeWidth * 0.35;
+        float stroke = smoothstep(-uEdgeWidth * 0.3, uEdgeWidth * 0.3, across + shift);
+        strokeSum += stroke * weight;
+        strokeWeight += weight;
+      }
+    }
+    float paintedAmount = smoothstep(0.22, 0.78, amount);
+    if (strokeWeight > 0.0) paintedAmount = mix(paintedAmount, strokeSum / strokeWeight,
+      0.75 * smoothstep(0.02, 0.25, strokeWeight));
     vec3 color = mix(lit / litWeight, shade / shadeWeight, paintedAmount);
     color *= mix(vec3(1.0), uTint, paintedAmount * uOpacity);
     float edge = smoothstep(0.02, 0.14, amount) * (1.0 - smoothstep(0.86, 0.98, amount));
@@ -316,8 +372,11 @@ export const lightingLayerFragment = /* glsl */ `
           if (envelope > 0.0) {
             float random = hash(id + uSeed + 157.0);
             float angle = -0.16 + (random - 0.5) * 0.22;
-            mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-            vec2 local = rotation * delta;
+            vec3 frame = contourFrame(site, receiverUv, uBlockSize * 0.45);
+            if (length(frame.xy) > 0.04) angle = atan(frame.y, frame.x);
+            vec2 across = vec2(cos(angle), sin(angle));
+            vec2 along = vec2(-across.y, across.x);
+            vec2 local = vec2(dot(delta, across), dot(delta, along));
             vec2 halfSize = uBlockSize * vec2(0.86 + random * 0.12, 1.16 + hash(id + 83.0) * 0.1);
             vec2 stampUv = local / halfSize * 0.5 + 0.5;
             if (hash(id + uSeed + 93.0) > 0.5) stampUv.x = 1.0 - stampUv.x;

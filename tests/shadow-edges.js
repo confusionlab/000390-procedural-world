@@ -47,8 +47,9 @@ try {
     quad.render(renderer);
     return read(layer.target);
   };
+  let activePaint = paint;
   const composite = rgba => rgba.map((v, i) => i % 4 === 3 ? 255
-    : Math.round(paint.bytes[i] * (1 - rgba[i - i % 4 + 3] / 255) + v * rgba[i - i % 4 + 3] / 255));
+    : Math.round(activePaint.bytes[i] * (1 - rgba[i - i % 4 + 3] / 255) + v * rgba[i - i % 4 + 3] / 255));
   painter.setLayerOptions('castShadow', { edgeWidth: 0 });
   const hard = composite(draw());
   painter.setLayerOptions('castShadow', { edgeWidth: 8 });
@@ -75,6 +76,54 @@ try {
   assert(equal(layerPixels, draw()), 'Shadow edges change while resting');
   painter.setLayerOptions('castShadow', { edgeStrength: 0 });
   assert(equal(hard, composite(draw())), 'Zero edge paint does not recover the original cast layer');
+  // Rotate a known shadow 90 degrees. The painted contour should rotate
+  // with it, including the longitudinal brush footprint, rather than keeping
+  // a fixed screen direction. Use a whole number of stroke-anchor cells.
+  painter.setLayerOptions('castShadow', { edgeStrength: 1, brushSize: 1, blockSize: size / 8 / 0.45 });
+  const vertical = composite(draw());
+  const horizontalPaint = fixture((x, y) => y < size / 2 ? [65, 76, 86, 0] : [188, 178, 151, 255]);
+  const horizontalMask = fixture((x, y) => [128, 128, 255, y < size / 2 ? 255 : 0]);
+  layer.material.uniforms.tPaint.value = horizontalPaint.texture;
+  layer.material.uniforms.tGeometry.value = horizontalMask.texture;
+  activePaint = horizontalPaint;
+  const horizontal = composite(draw());
+  let rotationError = 0;
+  let rotationSamples = 0;
+  for (let y = 20; y < size - 20; y++) for (let x = size / 2 - 5; x < size / 2 + 5; x++) {
+    const oldIndex = (y * size + x) * 4;
+    const rotatedIndex = (x * size + size - 1 - y) * 4;
+    for (let channel = 0; channel < 3; channel++) {
+      rotationError += Math.abs(vertical[oldIndex + channel] - horizontal[rotatedIndex + channel]);
+      rotationSamples++;
+    }
+  }
+  rotationError /= rotationSamples;
+  assert(rotationError < 2, `Strokes do not turn with a rotated contour: error ${rotationError}`);
+  const inCircle = (x, y) => Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) < 52;
+  const circlePaint = fixture((x, y) => inCircle(x, y) ? [65, 76, 86, 0] : [188, 178, 151, 255]);
+  const circleMask = fixture((x, y) => [128, 128, 255, inCircle(x, y) ? 255 : 0]);
+  layer.material.uniforms.tPaint.value = circlePaint.texture;
+  layer.material.uniforms.tGeometry.value = circleMask.texture;
+  activePaint = circlePaint;
+  painter.setLayerOptions('castShadow', { edgeWidth: 0 });
+  const hardCircle = composite(draw());
+  painter.setLayerOptions('castShadow', { edgeWidth: 8 });
+  const brushedCircle = composite(draw());
+  const sectors = new Array(8).fill(0);
+  for (let y = 16; y < size - 16; y++) for (let x = 16; x < size - 16; x++) {
+    const i = (y * size + x) * 4;
+    if (Math.abs(hardCircle[i] - brushedCircle[i]) <= 2) continue;
+    const dx = x + 0.5 - size / 2;
+    const dy = y + 0.5 - size / 2;
+    assert(Math.abs(Math.hypot(dx, dy) - 52) < 10, 'Curved strokes escaped the contour');
+    const sector = Math.floor((Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2) * 8) % 8;
+    sectors[sector]++;
+  }
+  assert(sectors.every(count => count > 20), 'The brush treatment misses a direction of the curved contour');
+  assert(equal(brushedCircle, composite(draw())), 'Curved contour strokes move at rest');
+  activePaint = paint;
+  layer.material.uniforms.tPaint.value = paint.texture;
+  layer.material.uniforms.tGeometry.value = mask.texture;
   const checkSeam = (uniform, texture, message) => {
     const previous = layer.material.uniforms[uniform].value;
     layer.material.uniforms[uniform].value = texture;
@@ -95,7 +144,8 @@ try {
     assert(equal(others[i], read(painter.getLayer(name).target)), `Edge paint changed ${name}`);
   });
   const result = { changedEdgePixels: changed, changesOutsideEdge: outside,
-    hardCutContrastRatio: Number((brushJump / hardJump).toFixed(3)), stableAtRest: true,
+    hardCutContrastRatio: Number((brushJump / hardJump).toFixed(3)),
+    contourRotationError: Number(rotationError.toFixed(3)), curvedContourSectors: sectors, stableAtRest: true,
     zeroRecoversOriginal: true, surfaceSeamsPreserved: true, independentLayer: true };
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify(result, null, 2)}`;
