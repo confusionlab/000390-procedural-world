@@ -143,8 +143,8 @@ export class LightingBuffers {
   }
 
   setSize(width, height, pixelRatio = 1) {
-    // Depth/normals/cast-shadow boundaries must resolve the displayed pixels.
-    // AO integration and its broad wash can remain at half CSS resolution.
+    // Discrete depth/normal records share the chosen paint grid. The final
+    // color reconstruction handles display pixels without blending records.
     this.geometry.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio));
     const scale = Math.min(0.5, 960 / width, 640 / height);
     const w = Math.max(1, Math.round(width * scale));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { createBrushAtlas, createStrokeStamp } from './brushAtlas.js';
-import { screenVertex, pigmentFragment, lightingLayerFragment, lightingCompositeFragment } from './paintShaders.js';
+import { screenVertex, pigmentFragment, lightingLayerFragment, lightingCompositeFragment, softPresentationFragment } from './paintShaders.js';
 import { LightingBuffers } from './LightingBuffers.js';
 import { PigmentPatches } from './PigmentPatches.js';
 import { highlightGuideFragment, highlightStrokeFragment } from './HighlightStrokes.js';
@@ -16,8 +16,10 @@ export const LIGHTING_LAYER_DEFAULTS = {
 };
 
 export class PainterlyRenderer {
-  constructor(renderer, scene, { paintPatches = true } = {}) {
+  constructor(renderer, scene, { paintPatches = true, paintScale = 1, maxPaintSize = Infinity } = {}) {
     this.renderer = renderer;
+    this.paintScale = paintScale;
+    this.maxPaintSize = maxPaintSize;
     this.enabled = true;
     this.brush = createBrushAtlas();
     this.strokeStamp = createStrokeStamp();
@@ -141,6 +143,12 @@ export class PainterlyRenderer {
       uPaper: this.pigment.uniforms.uPaper,
       uView: { value: 0 },
     });
+    this.presentation = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.presentation.texture.name = 'Completed coarse painting, before soft reconstruction';
+    this.present = shader(softPresentationFragment, {
+      tPainting: { value: this.presentation.texture },
+      uPaintResolution: { value: new THREE.Vector2(1, 1) },
+    });
     this.quad = new FullScreenQuad(this.pigment);
     this.patchedBase = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
     this.patchedBase.texture.name = 'Rounded base pigments before lighting overlays';
@@ -149,14 +157,19 @@ export class PainterlyRenderer {
 
   setSize(width, height) {
     this.resolution.set(width, height);
-    // Rasterize boundaries at display density, while brush coordinates and
-    // widths stay in CSS pixels. A CSS-sized mask on a 2x screen made the fine
-    // brush texture sit inside visibly enlarged, stair-stepped control cells.
-    const ratio = Math.min(this.renderer.getPixelRatio(), 2);
+    // Paint at a deliberately coarse density, independent of Retina pixels.
+    // Keep brush footprints in CSS space and reconstruct the completed color
+    // image, never interpolate numeric pigment IDs or depth/normal records.
+    const ratio = Math.min(this.renderer.getPixelRatio(), this.paintScale,
+      this.maxPaintSize / Math.max(width, height));
+    this.paintPixelRatio = ratio;
+    const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio));
     for (const target of [this.beauty, this.albedo, this.paint]) {
-      target.setSize(Math.round(width * ratio), Math.round(height * ratio));
+      target.setSize(w, h);
     }
-    for (const layer of Object.values(this.layers)) layer.target.setSize(Math.round(width * ratio), Math.round(height * ratio));
+    for (const layer of Object.values(this.layers)) { layer.target.setSize(w, h); layer.cleared = false; }
+    this.presentation.setSize(w, h);
+    this.present.uniforms.uPaintResolution.value.set(w, h);
     this.lighting.setSize(width, height, ratio);
     this.patchedBase.setSize(Math.round(width * ratio), Math.round(height * ratio));
     this.patches.setSize(width, height, ratio);
@@ -247,21 +260,41 @@ export class PainterlyRenderer {
     if (paintPatches) this.patches.render(renderer, this.paint.texture, this.patchedBase);
     const base = paintPatches ? this.patchedBase.texture : this.paint.texture;
     this.composite.uniforms.tPaint.value = this.bevelValues.render(renderer, scene, camera, base);
-    this.highlightTransport.render(renderer, scene, camera);
-    this.highlightMeasurement.uniforms.uProjection.value.copy(camera.projectionMatrix);
-    renderer.setRenderTarget(this.highlightGuide);
-    this.quad.material = this.highlightMeasurement;
-    this.quad.render(renderer);
+    if (this.layers.highlight.settings.enabled && this.layers.highlight.settings.opacity > 0) {
+      this.highlightTransport.render(renderer, scene, camera);
+      this.highlightMeasurement.uniforms.uProjection.value.copy(camera.projectionMatrix);
+      renderer.setRenderTarget(this.highlightGuide);
+      this.quad.material = this.highlightMeasurement;
+      this.quad.render(renderer);
+    }
     // Lighting retains its original pigment/band inputs and independent RGBA
     // targets. Only the base underneath those overlays changes.
     for (const layer of Object.values(this.layers)) {
+      if (!layer.settings.enabled || layer.settings.opacity === 0) {
+        // A disabled overlay is transparent, including immediately after it
+        // was enabled or resized. Do not shade a full-screen invisible layer.
+        if (!layer.cleared) {
+          renderer.setRenderTarget(layer.target);
+          renderer.setClearColor(0, 0);
+          renderer.clear();
+          layer.cleared = true;
+        }
+        continue;
+      }
+      layer.cleared = false;
       renderer.setRenderTarget(layer.target);
       this.quad.material = layer.material;
       this.quad.render(renderer);
     }
-    renderer.setRenderTarget(null);
+    const reconstruct = this.paintPixelRatio < this.renderer.getPixelRatio();
+    renderer.setRenderTarget(reconstruct ? this.presentation : null);
     this.quad.material = this.composite;
     this.quad.render(renderer);
+    if (reconstruct) {
+      renderer.setRenderTarget(null);
+      this.quad.material = this.present;
+      this.quad.render(renderer);
+    }
   }
 
   dispose() {
@@ -270,6 +303,8 @@ export class PainterlyRenderer {
     this.pigment.dispose();
     for (const layer of Object.values(this.layers)) { layer.target.dispose(); layer.material.dispose(); }
     this.composite.dispose();
+    this.presentation.dispose();
+    this.present.dispose();
     this.lighting.dispose();
     this.bevelValues.dispose();
     this.highlightTransport.dispose();

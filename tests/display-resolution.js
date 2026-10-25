@@ -18,8 +18,9 @@ sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias
 scene.add(sun, sun.target);
 const camera = new THREE.OrthographicCamera(-1, 1, 0.75, -0.75, 0.1, 20);
 camera.position.z = 4;
-const painter = new PainterlyRenderer(renderer, scene, { paintPatches: false });
-painter.setLayerOptions('highlight', { reflectionStrength: 0, bounceStrength: 0, matteStrength: 1, opacity: 1 });
+// Optional native-density mode still works; the app uses coarse paint instead.
+const painter = new PainterlyRenderer(renderer, scene, { paintPatches: false, paintScale: 2 });
+painter.setLayerOptions('highlight', { enabled: true, reflectionStrength: 0, bounceStrength: 0, matteStrength: 1, opacity: 1 });
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const read = target => {
   const data = new Uint8Array(target.width * target.height * 4);

@@ -48,6 +48,7 @@ try {
   painter.render(scene, camera);
   assert(count(read(renderer, painter.getLayer('highlight').target)) === 0, 'Disabled startup highlights still paint');
   painter.setLayerOptions('highlight', { enabled: true });
+  painter.render(scene, camera);
   const polished = sample(renderer, painter.highlightGuide, camera, new THREE.Vector3(), 0);
   const polishedArea = count(read(renderer, painter.highlightGuide), 0, 1);
   material.roughness = 0.95;

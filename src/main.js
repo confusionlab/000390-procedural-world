@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beveledBoxGeometry, tagBevelFaces } from './bevelGeometry.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PainterlyRenderer } from './PainterlyRenderer.js';
 import { createRoomShell, addWindowDaylight } from './roomShell.js';
 import './style.css';
@@ -103,17 +104,31 @@ function createWorld() {
     color.offsetHSL((i - 6) * 0.0007, (i - 6) * 0.003, (i - 6) * 0.008);
     return material(color);
   });
+  const floorBatches = woods.map(() => []);
+  const plankTransform = new THREE.Matrix4();
   for (let row = 0; row < 30; row++) {
     const x = -4.19 + row * 0.255;
     let z = -3.05;
     while (z < 3.25) {
       const length = Math.min(0.65 + random() * 1.55, 3.25 - z);
-      const wood = woods[Math.floor(random() * woods.length)];
-      const plank = box(0.251, 0.055, length - 0.007, x, -0.018, z + length / 2, wood);
-      plank.userData.aoSkip = true;
+      const woodIndex = Math.floor(random() * woods.length);
+      plankTransform.makeScale(0.251, 0.055, length - 0.007);
+      plankTransform.setPosition(x, -0.018, z + length / 2);
+      floorBatches[woodIndex].push(cube.clone().applyMatrix4(plankTransform));
       z += length;
     }
   }
+  // These boards never move independently. Preserve their exact shapes,
+  // gaps and seeded colors while submitting one mesh per wood pigment.
+  floorBatches.forEach((pieces, i) => {
+    if (!pieces.length) return;
+    const floor = new THREE.Mesh(mergeGeometries(pieces), woods[i]);
+    floor.name = `Floorboards / wood ${i}`;
+    floor.castShadow = floor.receiveShadow = true;
+    floor.userData.aoSkip = true;
+    room.add(floor);
+    pieces.forEach(geometry => geometry.dispose());
+  });
 
   // A continuous measurement surface keeps sub-pixel plank gaps from turning
   // into noisy AO dots. The visible floor and its real sunlight are unchanged.
@@ -298,7 +313,7 @@ function createWorld() {
 
   addWindowDaylight(scene);
 
-  const painter = new PainterlyRenderer(renderer, scene);
+  const painter = new PainterlyRenderer(renderer, scene, { paintScale: 0.75, maxPaintSize: 960 });
 
   // Render only while the view is changing. A still room needs no idle GPU work.
   let animationFrame = 0;

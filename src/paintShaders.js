@@ -425,6 +425,32 @@ export const lightingLayerFragment = /* glsl */ `
   }
 `;
 
+// Positive cubic B-spline reconstruction: four bilinear fetches soften the
+// coarse texel staircase without sharpening/ringing or inventing new detail.
+// Composite the independent paint layers first so transparent edges cannot
+// pull hidden RGB into the reconstructed image.
+export const softPresentationFragment = /* glsl */ `
+  uniform sampler2D tPainting;
+  uniform vec2 uPaintResolution;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = vUv * uPaintResolution - 0.5;
+    vec2 cell = floor(p), f = fract(p), one = 1.0 - f;
+    vec2 w0 = one * one * one / 6.0;
+    vec2 w1 = (3.0 * f * f * f - 6.0 * f * f + 4.0) / 6.0;
+    vec2 w2 = (-3.0 * f * f * f + 3.0 * f * f + 3.0 * f + 1.0) / 6.0;
+    vec2 w3 = f * f * f / 6.0;
+    vec2 left = w0 + w1, right = w2 + w3;
+    vec2 a = (cell - 0.5 + w1 / left) / uPaintResolution;
+    vec2 b = (cell + 1.5 + w3 / right) / uPaintResolution;
+    vec3 color = texture2D(tPainting, a).rgb * left.x * left.y
+      + texture2D(tPainting, vec2(b.x, a.y)).rgb * right.x * left.y
+      + texture2D(tPainting, vec2(a.x, b.y)).rgb * left.x * right.y
+      + texture2D(tPainting, b).rgb * right.x * right.y;
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
 export const lightingCompositeFragment = /* glsl */ `
   uniform sampler2D tPaint;
   uniform sampler2D tOcclusionLayer;
