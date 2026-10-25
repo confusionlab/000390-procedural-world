@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { beveledBoxGeometry } from './bevelGeometry.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PainterlyRenderer } from './PainterlyRenderer.js';
 import { createRoomShell, addWindowDaylight } from './roomShell.js';
@@ -70,6 +71,16 @@ function createWorld() {
     return mesh;
   }
 
+  // Build bevels in scene units so thin rails and wide panels keep the same
+  // edge radius. Scaling a rounded unit cube would stretch its corner profile.
+  function beveledBox(w, h, d, x, y, z, mat = m.cream, parent = room) {
+    const mesh = new THREE.Mesh(beveledBoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
   function cylinder(radius, height, x, y, z, mat, parent = room) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 12), mat);
     mesh.position.set(x, y, z);
@@ -119,17 +130,17 @@ function createWorld() {
 
   // Cabinet fronts are shallow, framed rectangles in their own local space.
   function door(parent, width, height, x, y, z, handleSide = 1, horizontal = false) {
-    box(width, height, 0.035, x, y, z, m.inset, parent);
+    beveledBox(width, height, 0.035, x, y, z, m.inset, parent);
     const rail = 0.048;
-    box(rail, height, 0.05, x - width / 2 + rail / 2, y, z + 0.025, m.door, parent);
-    box(rail, height, 0.05, x + width / 2 - rail / 2, y, z + 0.025, m.door, parent);
+    beveledBox(rail, height, 0.05, x - width / 2 + rail / 2, y, z + 0.025, m.door, parent);
+    beveledBox(rail, height, 0.05, x + width / 2 - rail / 2, y, z + 0.025, m.door, parent);
     for (const side of [-1, 1]) {
-      box(width - rail * 2, rail, 0.05, x, y + side * (height - rail) / 2, z + 0.025, m.door, parent);
+      beveledBox(width - rail * 2, rail, 0.05, x, y + side * (height - rail) / 2, z + 0.025, m.door, parent);
     }
     if (horizontal) {
-      box(0.16, 0.018, 0.035, x, y, z + 0.075, m.handle, parent);
+      beveledBox(0.16, 0.018, 0.035, x, y, z + 0.075, m.handle, parent);
     } else {
-      box(0.018, 0.15, 0.04, x + handleSide * (width / 2 - 0.09), y + (height > 1 ? -0.24 : 0.08), z + 0.075, m.handle, parent);
+      beveledBox(0.018, 0.15, 0.04, x + handleSide * (width / 2 - 0.09), y + (height > 1 ? -0.24 : 0.08), z + 0.075, m.handle, parent);
     }
   }
 
@@ -139,13 +150,13 @@ function createWorld() {
     group.rotation.y = rotation;
     room.add(group);
     if (openTop) {
-      box(width, 0.04, depth, 0, 0.02, 0, m.cream, group);
-      box(width, height, 0.04, 0, height / 2, -depth / 2, m.cream, group);
-      for (const edge of [-1, 1]) box(0.035, height, depth, edge * width / 2, height / 2, 0, m.cream, group);
+      beveledBox(width, 0.04, depth, 0, 0.02, 0, m.cream, group);
+      beveledBox(width, height, 0.04, 0, height / 2, -depth / 2, m.cream, group);
+      for (const edge of [-1, 1]) beveledBox(0.035, height, depth, edge * width / 2, height / 2, 0, m.cream, group);
     } else {
-      box(width, height, depth, 0, height / 2, 0, m.cream, group);
+      beveledBox(width, height, depth, 0, height / 2, 0, m.cream, group);
     }
-    if (!upper) box(width - 0.07, 0.11, depth - 0.08, 0, -0.045, 0.015, m.toe, group);
+    if (!upper) beveledBox(width - 0.07, 0.11, depth - 0.08, 0, -0.045, 0.015, m.toe, group);
     const doorHeight = height - (drawer ? 0.2 : 0.025);
     for (let i = 0; i < doors; i++) {
       door(group, width / doors - 0.018, doorHeight - 0.015,
@@ -154,7 +165,7 @@ function createWorld() {
     }
     if (drawer) door(group, width - 0.025, 0.175, 0, height - 0.09, depth / 2 + 0.02, 1, true);
     if (upper) {
-      box(width + 0.045, 0.045, depth + 0.05, 0, height + 0.025, 0, m.wallTop, group);
+      beveledBox(width + 0.045, 0.045, depth + 0.05, 0, height + 0.025, 0, m.wallTop, group);
     }
     return group;
   }
@@ -167,8 +178,8 @@ function createWorld() {
   cabinet(0.87, 0.98, 1.25, { rotation: Math.PI });
   cabinet(2.18, 0.98, 1.32, { rotation: Math.PI });
   // The smooth outside face of the peninsula has a fine frame at either end.
-  box(2.83, 0.86, 0.055, 1.7, 0.53, 1.35, m.cream);
-  for (const x of [0.31, 3.06]) box(0.055, 0.83, 0.035, x, 0.54, 1.39, m.door);
+  beveledBox(2.83, 0.86, 0.055, 1.7, 0.53, 1.35, m.cream);
+  for (const x of [0.31, 3.06]) beveledBox(0.055, 0.83, 0.035, x, 0.54, 1.39, m.door);
 
   function countertop(points, holes = []) {
     const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -181,17 +192,24 @@ function createWorld() {
       hole.closePath();
       shape.holes.push(hole);
     }
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.065, bevelEnabled: false });
+    // The bevel grows above/below the extrusion. Keep the original slab's
+    // 65 mm overall thickness and sink opening, with a 14 mm eased edge.
+    const bevel = 0.014;
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.065 - 2 * bevel, steps: 1,
+      bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel,
+      bevelSegments: 2, curveSegments: 1,
+    });
     geometry.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geometry, m.stone);
-    mesh.position.y = 0.97;
+    mesh.position.y = 0.97 + bevel;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     room.add(mesh);
   }
   countertop([[0.43, -2.94], [3.17, -2.94], [3.17, 1.46], [0.18, 1.46], [0.18, 0.53], [2.28, 0.53], [2.28, -2.1], [0.43, -2.1]], [[1.4, -2.52, 0.92, 0.53]]);
-  box(2.7, 0.12, 0.055, 1.77, 1.08, -2.89, m.stone);
-  box(0.055, 0.12, 3.39, 3.115, 1.08, -1.24, m.stone);
+  beveledBox(2.7, 0.12, 0.055, 1.77, 1.08, -2.89, m.stone);
+  beveledBox(0.055, 0.12, 3.39, 3.115, 1.08, -1.24, m.stone);
 
   // Two inset sink bowls, open at the top, and one bent tube for the tap.
   for (const x of [1.165, 1.635]) {
@@ -225,9 +243,9 @@ function createWorld() {
 
   // A short cabinet and a simple range on the left side of the kitchen.
   cabinet(-1.48, -2.5, 0.8, { doors: 1, drawer: true });
-  box(0.89, 0.065, 0.79, -1.48, 1.0, -2.5, m.stone);
+  beveledBox(0.89, 0.065, 0.79, -1.48, 1.0, -2.5, m.stone);
   cabinet(-1.48, -1.51, 0.78, { rotation: Math.PI / 2, doors: 1 });
-  box(0.78, 0.065, 0.89, -1.48, 1.0, -1.51, m.stone);
+  beveledBox(0.78, 0.065, 0.89, -1.48, 1.0, -1.51, m.stone);
   box(0.018, 0.45, 0.6, -1.065, 0.56, -1.51, m.dark);
   box(0.03, 0.025, 0.48, -1.035, 0.77, -1.51, m.handle);
   box(0.63, 0.02, 0.74, -1.48, 1.045, -1.51, m.dark);
@@ -243,7 +261,7 @@ function createWorld() {
   // The pantry divides the kitchen from a small tiled entrance.
   box(0.16, 2.68, 3.37, -2.03, 1.34, 0.06, m.plaster);
   box(0.2, 0.055, 3.43, -2.03, 2.71, 0.06, m.wallTop);
-  box(0.5, 2.57, 0.96, -1.71, 1.285, 0.09, m.cream);
+  beveledBox(0.5, 2.57, 0.96, -1.71, 1.285, 0.09, m.cream);
   const pantry = new THREE.Group();
   pantry.position.set(-1.44, 0, 0.09);
   pantry.rotation.y = Math.PI / 2;
@@ -260,9 +278,9 @@ function createWorld() {
     box(0.602, 0.025, 0.596, -3.76 + x * 0.62, 0.048, -2.66 + z * 0.615, m.tile);
   }
   // A little bench along the entrance partition, using five boxes.
-  box(1.5, 0.095, 0.43, -3.13, 0.49, -1.27, m.cream);
+  beveledBox(1.5, 0.095, 0.43, -3.13, 0.49, -1.27, m.cream);
   for (const x of [-3.75, -2.52]) {
-    for (const z of [-1.41, -1.14]) box(0.075, 0.44, 0.075, x, 0.22, z, m.cream);
+    for (const z of [-1.41, -1.14]) beveledBox(0.075, 0.44, 0.075, x, 0.22, z, m.cream);
   }
 
   // Vent on the end of the dividing wall, a small recognizable reference detail.
