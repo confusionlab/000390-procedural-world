@@ -432,9 +432,10 @@ function createWorld() {
     });
     layerEnabled.checked = settings.enabled;
     layerTint.value = settings.tint;
-    ['width', 'edge', 'accent', 'surface'].forEach(key => {
+    ['width', 'reflection', 'matte', 'bounce'].forEach(key => {
       document.querySelector(`#highlight-${key}-row`).hidden = layerSelect.value !== 'highlight';
     });
+    document.querySelector('label[for="layer-spill"]').hidden = layerSelect.value === 'highlight';
     document.querySelector('#ao-texture-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-spread-row').hidden = layerSelect.value !== 'occlusion';

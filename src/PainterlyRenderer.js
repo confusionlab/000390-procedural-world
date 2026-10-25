@@ -5,12 +5,13 @@ import { screenVertex, pigmentFragment, lightingLayerFragment, lightingComposite
 import { LightingBuffers } from './LightingBuffers.js';
 import { PigmentPatches } from './PigmentPatches.js';
 import { highlightGuideFragment, highlightStrokeFragment } from './HighlightStrokes.js';
+import { HighlightTransport } from './HighlightTransport.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
   occlusion: { opacity: 0.85, brushSize: 1.2, spill: 0.7, tint: '#586579', seed: 19, enabled: true, radius: 1.05, spread: 36, blockSize: 56, strokeBlend: 1, textureStrength: 2 },
   castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1 },
   tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1 },
-  highlight: { opacity: 0.82, brushSize: 1, spill: 1.2, tint: '#fff1d5', seed: 173, enabled: true, edgeWidth: 2, edgeStrength: 1, accentFrequency: 0.7, surfaceStrength: 0.15 },
+  highlight: { opacity: 0.75, brushSize: 1.2, spill: 0, tint: '#fff1d5', seed: 173, enabled: true, strokeWidth: 8, reflectionStrength: 1.4, matteStrength: 0.35, bounceStrength: 0.6 },
 };
 
 export class PainterlyRenderer {
@@ -74,14 +75,12 @@ export class PainterlyRenderer {
       uSteps: { value: 4 },
       uPaper: { value: scene.background.clone().convertLinearToSRGB() },
     });
+    this.highlightTransport = new HighlightTransport();
     this.highlightGuide = new THREE.WebGLRenderTarget(1, 1, {
-      depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+      count: 2, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
     });
-    this.highlightGuide.texture.name = 'Calculated edge / accent eligibility / surface light / edge tangent';
-    this.highlightLights = [];
-    scene.traverse(object => { if (object.isDirectionalLight) this.highlightLights.push(object); });
-    this.keyPosition = new THREE.Vector3();
-    this.keyTarget = new THREE.Vector3();
+    this.highlightGuide.textures[0].name = 'Reflections / received bounce / direct diffuse / radiance tangent';
+    this.highlightGuide.textures[1].name = 'Visibility-tested single-bounce color';
     this.layers = {};
     Object.entries(LIGHTING_LAYER_DEFAULTS).forEach(([name, defaults], index) => {
       const settings = { ...defaults };
@@ -90,6 +89,9 @@ export class PainterlyRenderer {
       const material = shader(index === 3 ? highlightStrokeFragment : lightingLayerFragment, {
         tPaint: { value: this.paint.texture },
         tHighlightGuide: { value: this.highlightGuide.texture },
+        tSpecular: { value: this.highlightTransport.target.textures[0] },
+        tDirectDiffuse: { value: this.highlightTransport.target.textures[1] },
+        tBounce: { value: this.highlightGuide.textures[1] },
         tOcclusion: { value: this.lighting.wash.texture },
         tGeometry: { value: this.lighting.geometry.texture },
         tDepth: { value: this.lighting.geometry.depthTexture },
@@ -104,8 +106,10 @@ export class PainterlyRenderer {
         uTextureStrength: { value: settings.textureStrength ?? 1 },
         uEdgeWidth: { value: settings.edgeWidth ?? 0 },
         uEdgeStrength: { value: settings.edgeStrength ?? 0 },
-        uAccentFrequency: { value: settings.accentFrequency ?? 0 },
-        uSurfaceStrength: { value: settings.surfaceStrength ?? 0 },
+        uStrokeWidth: { value: settings.strokeWidth ?? 8 },
+        uReflectionStrength: { value: settings.reflectionStrength ?? 0 },
+        uMatteStrength: { value: settings.matteStrength ?? 0 },
+        uBounceStrength: { value: settings.bounceStrength ?? 0 },
         uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
       });
       material.defines = { LAYER_KIND: index };
@@ -113,15 +117,15 @@ export class PainterlyRenderer {
       this.layers[name] = { target, texture: target.texture, material, settings,
         maskTexture: index === 0 ? this.lighting.wash.texture : index === 1 ? this.lighting.geometry.texture : index === 3 ? this.highlightGuide.texture : this.paint.texture,
         sourceMaskTexture: index === 0 ? this.lighting.occlusion.texture : undefined,
-        maskChannel: index === 0 ? 'r (broad occlusion)' : index === 3 ? 'rgb (calculated edges, accent eligibility, lit surfaces)' : 'a' };
+        maskChannel: index === 0 ? 'r (broad occlusion)' : index === 3 ? 'rgb (material reflections, received bounce, matte sunlight)' : 'a' };
     });
     this.highlightMeasurement = shader(highlightGuideFragment, {
-      tPaint: { value: this.paint.texture }, tGeometry: { value: this.lighting.geometry.texture },
-      tDepth: { value: this.lighting.geometry.depthTexture }, tVisibility: { value: this.lighting.occlusion.texture },
+      tGeometry: { value: this.lighting.geometry.texture }, tDepth: { value: this.lighting.geometry.depthTexture },
+      tSpecular: { value: this.highlightTransport.target.textures[0] },
+      tDirectDiffuse: { value: this.highlightTransport.target.textures[1] },
       uInverseProjection: this.lighting.spreadMaterial.uniforms.uInverseProjection,
-      uGeometryResolution: { value: new THREE.Vector2(1, 1) },
-      uKeyDirection: { value: new THREE.Vector3(0, 1, 0) }, uKeyStrength: { value: 0 },
-      uEdgeWidth: this.layers.highlight.material.uniforms.uEdgeWidth,
+      uProjection: { value: new THREE.Matrix4() },
+      uGeometryResolution: { value: new THREE.Vector2(1, 1) }, uBounceReach: { value: 1.25 },
     });
     this.lighting.setOcclusionOptions(this.layers.occlusion.settings.radius, this.layers.occlusion.settings.spread);
     this.composite = shader(lightingCompositeFragment, {
@@ -150,7 +154,8 @@ export class PainterlyRenderer {
     this.lighting.setSize(width, height);
     this.patchedBase.setSize(Math.round(width), Math.round(height));
     this.patches.setSize(width, height);
-    this.highlightGuide.setSize(Math.round(width), Math.round(height));
+    this.highlightGuide.setSize(this.lighting.geometry.width, this.lighting.geometry.height);
+    this.highlightTransport.setSize(this.lighting.geometry.width, this.lighting.geometry.height);
     this.highlightMeasurement.uniforms.uGeometryResolution.value.set(this.lighting.geometry.width, this.lighting.geometry.height);
   }
 
@@ -176,7 +181,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], accentFrequency: [0, 1], surfaceStrength: [0, 1] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], strokeWidth: [2, 20], reflectionStrength: [0, 3], bounceStrength: [0, 2], matteStrength: [0, 1.5] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -192,8 +197,10 @@ export class PainterlyRenderer {
     layer.material.uniforms.uTextureStrength.value = s.textureStrength ?? 1;
     layer.material.uniforms.uEdgeWidth.value = s.edgeWidth ?? 0;
     layer.material.uniforms.uEdgeStrength.value = s.edgeStrength ?? 0;
-    layer.material.uniforms.uAccentFrequency.value = s.accentFrequency ?? 0;
-    layer.material.uniforms.uSurfaceStrength.value = s.surfaceStrength ?? 0;
+    layer.material.uniforms.uStrokeWidth.value = s.strokeWidth ?? 8;
+    layer.material.uniforms.uReflectionStrength.value = s.reflectionStrength ?? 0;
+    layer.material.uniforms.uMatteStrength.value = s.matteStrength ?? 0;
+    layer.material.uniforms.uBounceStrength.value = s.bounceStrength ?? 0;
     layer.material.uniforms.uTint.value.set(s.tint).convertLinearToSRGB();
     if (name === 'occlusion') this.lighting.setOcclusionOptions(s.radius, s.spread);
   }
@@ -226,17 +233,8 @@ export class PainterlyRenderer {
     const paintPatches = this.patches.settings.enabled;
     if (paintPatches) this.patches.render(renderer, this.paint.texture, this.patchedBase);
     this.composite.uniforms.tPaint.value = paintPatches ? this.patchedBase.texture : this.paint.texture;
-    let key = null;
-    for (const light of this.highlightLights) {
-      if (light.visible && light.intensity > (key?.intensity ?? 0)) key = light;
-    }
-    const hu = this.highlightMeasurement.uniforms;
-    hu.uKeyStrength.value = key ? 1 - Math.exp(-key.intensity * 0.5) : 0;
-    if (key) {
-      key.getWorldPosition(this.keyPosition);
-      key.target.getWorldPosition(this.keyTarget);
-      hu.uKeyDirection.value.copy(this.keyPosition).sub(this.keyTarget).normalize().transformDirection(camera.matrixWorldInverse);
-    }
+    this.highlightTransport.render(renderer, scene, camera);
+    this.highlightMeasurement.uniforms.uProjection.value.copy(camera.projectionMatrix);
     renderer.setRenderTarget(this.highlightGuide);
     this.quad.material = this.highlightMeasurement;
     this.quad.render(renderer);
@@ -259,6 +257,7 @@ export class PainterlyRenderer {
     for (const layer of Object.values(this.layers)) { layer.target.dispose(); layer.material.dispose(); }
     this.composite.dispose();
     this.lighting.dispose();
+    this.highlightTransport.dispose();
     this.highlightGuide.dispose();
     this.highlightMeasurement.dispose();
     this.patches.dispose();

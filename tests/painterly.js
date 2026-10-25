@@ -114,7 +114,8 @@ try {
         if (x < 28 || x > 99 || y < 28 || y > 99) far++;
       }
     }
-    assert(outside > 0, `${layer} strokes do not spill past the silhouette`);
+    if (layer === 'highlight') assert(outside === 0, 'Light-driven highlights leak beyond a receiving surface');
+    else assert(outside > 0, `${layer} strokes do not spill past the silhouette`);
     assert(far === 0, `${layer} strokes spill farther than four pixels`);
     results.spill[layer] = { outsidePixels: outside, farPixels: far };
   }

@@ -23,7 +23,7 @@ The scene is in `src/main.js`, the page styles are in `src/style.css`, and the m
 
 ## Screen-space paint
 
-The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer alone. Highlights use a darker matte so their pale brush lines remain visible. Shadow layers have **Shadow block size** and **Stroke overlap** controls. Overlap defaults to 1 (layered brush impressions); 0 shows the hard block guide. Corners/contact has **AO brush texture** (0–4, default 2): 0 gives a smooth wash, 1 matches the previous brush treatment, and 2 doubles its texture contrast without changing the layer’s opacity setting. It also has **AO reach** in scene meters and **Shadow spread** in CSS pixels. Cast shadows have **Shadow edge width** (0–16 CSS pixels, default 8) and **Shadow edge paint** (0–1) to control the brushed boundary. Either set to 0 restores the original sharp edge.
+The **Painterly** button compares the paint treatment with the original render. Open **Paint settings** to adjust base value steps (3–6, default 4) and brush size. Under **Lighting strokes**, choose a layer to change its opacity, brush size, edge spill, and stroke color. **Preview** shows the combined image, base paint, or one stroke layer alone. Highlights use a darker matte so their pale brushwork remains visible. Shadow layers have **Shadow block size** and **Stroke overlap** controls. Overlap defaults to 1 (layered brush impressions); 0 shows the hard block guide. Corners/contact has **AO brush texture** (0–4, default 2): 0 gives a smooth wash, 1 matches the previous brush treatment, and 2 doubles its texture contrast without changing the layer’s opacity setting. It also has **AO reach** in scene meters and **Shadow spread** in CSS pixels. Cast shadows have **Shadow edge width** (0–16 CSS pixels, default 8) and **Shadow edge paint** (0–1) to control the brushed boundary. Either set to 0 restores the original sharp edge.
 
 `src/PainterlyRenderer.js` keeps these stages separate:
 
@@ -50,7 +50,7 @@ const { texture, target, maskTexture, maskChannel, material, settings } = painte
 painter.setLayerView('occlusion'); // 'composite', 'base', or any lighting layer key
 ```
 
-Layer keys are `occlusion`, `castShadow`, `tonalShadow`, and `highlight`. Opacity is 0–1, brush size 0.4–3, spill 0–4 CSS pixels, and seed 0–10000. Cast-shadow `edgeWidth` is 0–16 CSS pixels and `edgeStrength` is 0–1; the highlight layer also uses these parameters for its edge lines. Highlight `accentFrequency` and `surfaceStrength` are 0–1. Shadow block size is 12–96 CSS pixels, and `strokeBlend` is 0–1 with 1 as the default. Intermediate values blend the guide with layered brush impressions in premultiplied color space. AO-only `textureStrength` is 0–4, default 2. It scales the existing stroke alpha and pigment deviations around the smooth AO wash, leaving its physical measurement and the base pigment untouched. AO reach is 0.1–2.5 scene meters and spread is 0–96 CSS pixels. Each layer stores its own settings. For occlusion, `getLayer().maskTexture` is the broadened coverage field in red (black = clear), and `sourceMaskTexture` retains the denoised physical visibility field (white = open). The geometry texture stores weighted cast-shadow coverage in alpha. Tonal shadows derive from the base lighting band. Highlight guide RGB stores calculated edge light, plausible accent eligibility, and broad lit surfaces; alpha stores the screen-space tangent direction. The painted RGBA target, its source masks, and material remain exposed for later targeted effects.
+Layer keys are `occlusion`, `castShadow`, `tonalShadow`, and `highlight`. Opacity is 0–1, brush size 0.4–3, spill 0–4 CSS pixels, and seed 0–10000. Cast-shadow `edgeWidth` is 0–16 CSS pixels and `edgeStrength` is 0–1. Highlight `strokeWidth` is 2–20 CSS pixels, `reflectionStrength` is 0–3, `matteStrength` is 0–1.5, and `bounceStrength` is 0–2. Shadow block size is 12–96 CSS pixels, and `strokeBlend` is 0–1 with 1 as the default. Intermediate values blend the guide with layered brush impressions in premultiplied color space. AO-only `textureStrength` is 0–4, default 2. It scales the existing stroke alpha and pigment deviations around the smooth AO wash, leaving its physical measurement and the base pigment untouched. AO reach is 0.1–2.5 scene meters and spread is 0–96 CSS pixels. Each layer stores its own settings. For occlusion, `getLayer().maskTexture` is the broadened coverage field in red (black = clear), and `sourceMaskTexture` retains the denoised physical visibility field (white = open). The geometry texture stores weighted cast-shadow coverage in alpha. Tonal shadows derive from the base lighting band. Highlight guide RGB stores material reflection, received bounce, and matte sunlight masks; alpha stores a radiance-contour direction. The painted RGBA target, its source masks, and material remain exposed for later targeted effects.
 
 With the dev server running, open http://localhost:3900/tests/painterly.html for GPU checks of shader compilation, value-band counts, stable screen-space texture, distinct pigment patterns, and bounded highlight/shadow spill. The test page is not included in the production build.
 
@@ -60,23 +60,31 @@ http://localhost:3900/tests/shadow-blocks.html feeds a narrow line and a smooth 
 
 http://localhost:3900/tests/shadow-edges.html checks a hard shadow already baked into a synthetic pigment field: the cast layer softens that cut, leaves quiet interiors unchanged, stays stable, restores the previous result at zero edge strength, and keeps other layers/base paint isolated. A 90-degree shadow rotation must rotate the painted result too; a circular shadow must receive paint in every sector without changing its quiet interior. Material and receiving-plane seams remain protected.
 
-## Edge highlight strokes
+## Window-driven highlight strokes
 
-Choose **Highlights** under **Lighting strokes**. The **Highlight strokes** preview shows this layer on a dark matte. Defaults favor visible tinted lines: opacity 0.82, **Highlight line width** 2 CSS pixels, **Edge highlights** 1, **Accent frequency** 0.7, and **Surface strokes** 0.15. The existing brush-size control changes stroke length. Set Accent frequency to 0 for calculated edge light only; set Surface strokes to 0 to focus entirely on edge lines.
+Choose **Highlights** under **Lighting strokes**. The isolated preview uses a dark matte. Defaults are opacity 0.75, **Highlight stroke width** 8 CSS pixels, **Material reflections** 1.4, **Matte sunlight** 0.35, and **Reflected light** 0.6. Brush size adjusts stroke length. There is no edge-outline or unlit-accent mode.
 
-`src/HighlightStrokes.js` measures exposed depth steps, convex normal changes, and silhouettes. A directional-light/half-vector response and shadow visibility guide the calculated marks. Inside corners do not count as convex light-catching rims. A structure tensor estimates edge direction, and loaded-brush segments follow it with softened ends. Open, reasonable edges can also receive seeded accents even where the direct-light calculation is weak. Accent frequency selects more segments rather than adding grain over the image. The retained broad surface treatment is deliberately restrained for this edge-focused version.
+`src/HighlightTransport.js` renders the original scene into two HDR buffers, using Three.js's actual material BRDFs, light positions/colors, roughness, metalness, and existing shadow maps. One buffer isolates direct specular radiance; the other isolates directly lit diffuse radiance, excluding ambient and emissive light. Materials are restored after this pass. Occluding the window therefore removes its light from these measurements.
 
-Ink mixes near-white warm paint with the local unlit material color and stays below pure white. Highlights remain one independent RGBA overlay after base pigment patches and AO/shadows; they never enter pigment classification. The measurement target is `painter.highlightGuide`, also exposed through `getLayer('highlight').maskTexture`. Artistic accents are a deliberate illustration treatment, not a physical specular simulation.
+`src/HighlightStrokes.js` uses that energy in three ways:
+
+- Reflective surfaces get view-dependent specular paint. Their real roughness determines whether the reflection is concentrated or broad.
+- Ordinary matte surfaces get wider, softer paint in directly illuminated regions. Their actual diffuse radiance supplies the mask and source color; a geometric edge alone cannot create a highlight.
+- A conservative single diffuse bounce gathers nearby **visible, lit** donor surfaces within 1.25 scene meters. Both surfaces must face the connecting direction. Four depth-ray checks reject foreground obstructions, distance attenuates the transfer, and the receiver albedo absorbs/tints it. A shadowed receiver can get a soft reflected wash only if this sampled light path exists.
+
+This bounce is a screen-space approximation: hidden/offscreen donors and secondary bounces are not traced. The material reflection and matte sunlight use the real 3D shadow maps. Painting is gated by the receiver's local measured energy, so brush stamps do not expand into unrelated shadows or past silhouettes. Overlapping loaded-brush marks modulate that energy, with a wider footprint for matte light. Tint stays below pure white and retains both material and light color.
+
+Highlights remain an independent RGBA overlay after base pigment patches and AO/shadows. They never enter pigment classification. `painter.highlightTransport.target.textures` exposes the HDR reflection/diffuse inputs; `painter.highlightGuide.textures` exposes masks and received bounce color. The mask texture is also available through `getLayer('highlight').maskTexture`.
 
 ```js
 painter.setLayerOptions('highlight', {
-  opacity: 0.82, edgeWidth: 2, edgeStrength: 1,
-  accentFrequency: 0.7, surfaceStrength: 0.15,
-  tint: '#fff1d5', brushSize: 1,
+  opacity: 0.75, strokeWidth: 8, reflectionStrength: 1.4,
+  matteStrength: 0.35, bounceStrength: 0.6,
+  tint: '#fff1d5', brushSize: 1.2,
 });
 ```
 
-`/tests/highlights.html` verifies light-responsive edge measurements, no false edge in a flat face, optional accents without direct light, more marks at higher frequency, bright material-tinted ink, stable strokes, disabling the layer, and separation from base pigment/AO/shadow buffers.
+`/tests/highlights.html` checks roughness-dependent sharp/broad reflections, broad matte brushwork without specular paint, no highlights on back-facing or ambient-only surfaces, real window occlusion, bounce from a lit donor disappearing when that donor absorbs the light or an intervening barrier blocks its path, stable paint, and separation from base/AO/shadow buffers. The ordinary painterly check requires highlights to remain inside receiving surfaces, rather than leaking through a spill parameter.
 
 ## Pigment patches and finite brush width
 
