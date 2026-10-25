@@ -111,6 +111,8 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uSeed;
   uniform float uBlockSize;
   uniform float uStrokeBlend;
+  uniform float uEdgeWidth;
+  uniform float uEdgeStrength;
   uniform vec3 uTint;
   varying vec2 vUv;
   ${brushHelpers}
@@ -166,6 +168,86 @@ export const lightingLayerFragment = /* glsl */ `
     // spill, but do not borrow shading from an unrelated foreground surface.
     return count > 0.0 ? sum / count : fallback * 0.55;
   }
+
+  #if LAYER_KIND == 1
+  // Repaint only the cast-shadow boundary, including the sharp transition
+  // already present in the base pigment. Samples must share a receiving plane
+  // and pigment, so this cannot smear cabinet silhouettes or material seams.
+  vec4 castEdgePaint(vec2 p) {
+    if (uEdgeWidth <= 0.0 || uEdgeStrength <= 0.0 || uOpacity <= 0.0) return vec4(0.0);
+    float depth = texture2D(tDepth, vUv).r;
+    vec4 albedo = texture2D(tAlbedo, vUv);
+    if (depth >= 1.0 || albedo.a < 0.9) return vec4(0.0);
+    vec2 reach = uEdgeWidth / uResolution;
+    float center = texture2D(tGeometry, vUv).a;
+    float nearLo = center;
+    float nearHi = center;
+    for (int i = 0; i < 4; i++) {
+      vec2 offset = vec2(0.0);
+      if (i == 0) offset.x = reach.x;
+      if (i == 1) offset.x = -reach.x;
+      if (i == 2) offset.y = reach.y;
+      if (i == 3) offset.y = -reach.y;
+      float mask = texture2D(tGeometry, clamp(vUv + offset, vec2(0.0), vec2(1.0))).a;
+      nearLo = min(nearLo, mask);
+      nearHi = max(nearHi, mask);
+    }
+    if (nearHi - nearLo < 0.2) return vec4(0.0);
+    vec3 position = positionAt(vUv, depth);
+    vec3 normal = normalize(texture2D(tGeometry, vUv).rgb * 2.0 - 1.0);
+    vec3 lit = vec3(0.0);
+    vec3 shade = vec3(0.0);
+    float litWeight = 0.0;
+    float shadeWeight = 0.0;
+    float total = 0.0;
+    float shadowSum = 0.0;
+    float lo = 1.0;
+    float hi = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float angle = float(i / 2) * 0.7853981634;
+      float radius = mod(float(i), 2.0) < 0.5 ? 1.0 : 0.45;
+      vec2 direction = vec2(cos(angle), sin(angle));
+      vec2 uv = clamp(vUv + direction * radius * uEdgeWidth / uResolution, vec2(0.0), vec2(1.0));
+      float sampleDepth = texture2D(tDepth, uv).r;
+      vec4 geometry = texture2D(tGeometry, uv);
+      vec4 sampleAlbedo = texture2D(tAlbedo, uv);
+      vec3 delta = positionAt(uv, sampleDepth) - position;
+      float compatible = step(0.97, dot(normal, normalize(geometry.rgb * 2.0 - 1.0)))
+        * (1.0 - smoothstep(0.025, 0.10, abs(dot(delta, normal))))
+        * (1.0 - smoothstep(0.025, 0.09, length(sampleAlbedo.rgb - albedo.rgb)))
+        * step(0.9, sampleAlbedo.a) * (1.0 - step(0.99999, sampleDepth));
+      if (compatible > 0.01) {
+        float mask = geometry.a;
+        vec3 paint = texture2D(tPaint, uv).rgb;
+        float weight = compatible * (radius < 0.5 ? 1.5 : 1.0);
+        lit += paint * (1.0 - mask) * weight;
+        shade += paint * mask * weight;
+        litWeight += (1.0 - mask) * weight;
+        shadeWeight += mask * weight;
+        shadowSum += mask * weight;
+        total += weight;
+        lo = min(lo, mask);
+        hi = max(hi, mask);
+      }
+    }
+    if (hi - lo < 0.2 || litWeight < 0.05 || shadeWeight < 0.05) return vec4(0.0);
+    float amount = shadowSum / max(total, 0.001);
+    // Match the quiet shading strokes with one stable screen-space brush
+    // direction. A noisy per-pixel shadow gradient would make the tips crawl.
+    vec2 tangent = vec2(0.987, 0.16);
+    // A row of loaded brush tips follows the measured edge. Only the narrow
+    // boundary picks up their uneven ends; there is no grain over the shadow.
+    float along = dot(p, tangent) / max(uBlockSize * 0.7 * uBrushSize, 1.0);
+    float tip = texture2D(tStrokeStamp, vec2(0.5, fract(along + uSeed * 0.017))).a;
+    float broad = brushField(p, 1.0, uSeed * 0.01);
+    float offset = (tip - 0.7) * 0.18 + (broad - 0.5) * 0.35;
+    float paintedAmount = smoothstep(0.22 + offset, 0.78 + offset, amount);
+    vec3 color = mix(lit / litWeight, shade / shadeWeight, paintedAmount);
+    color *= mix(vec3(1.0), uTint, paintedAmount * uOpacity);
+    float edge = smoothstep(0.02, 0.14, amount) * (1.0 - smoothstep(0.86, 0.98, amount));
+    return vec4(color, edge * uEdgeStrength * min(uOpacity / 0.32, 1.0));
+  }
+  #endif
 
   void main() {
     vec2 p = vUv * uResolution;
@@ -263,6 +345,13 @@ export const lightingLayerFragment = /* glsl */ `
       // Keep pigment in fully transparent texels too, so upsampling an
       // unpremultiplied layer cannot pull black fringes into dry-brush edges.
       vec3 ink = alpha > 0.00001 ? result.rgb / alpha : pigment * uTint;
+    #endif
+    #if LAYER_KIND == 1
+      vec4 edge = castEdgePaint(p);
+      float combinedAlpha = edge.a + alpha * (1.0 - edge.a);
+      vec3 combined = edge.rgb * edge.a + ink * alpha * (1.0 - edge.a);
+      if (combinedAlpha > 0.00001) ink = combined / combinedAlpha;
+      alpha = combinedAlpha;
     #endif
     gl_FragColor = vec4(ink, alpha);
   }
