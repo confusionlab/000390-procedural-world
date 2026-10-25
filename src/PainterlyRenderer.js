@@ -10,9 +10,9 @@ import { BevelValues } from './BevelValues.js';
 import { ContourResolve } from './ContourResolve.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3, pattern: 'brush', strokeLength: 200 },
-  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1, pattern: 'blocks', strokeLength: 200 },
-  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1, pattern: 'blocks', strokeLength: 200 },
+  occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3, pattern: 'brush', strokeLength: 200, strokeDensity: 1 },
+  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1, pattern: 'blocks', strokeLength: 200, strokeDensity: 1 },
+  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1, pattern: 'blocks', strokeLength: 200, strokeDensity: 1 },
   highlight: { opacity: 0.75, brushSize: 1.2, spill: 0, tint: '#fff1d5', seed: 173, enabled: false, strokeWidth: 8, reflectionStrength: 1.8, matteStrength: 0.35, bounceStrength: 0.6 },
 };
 
@@ -110,6 +110,7 @@ export class PainterlyRenderer {
         uSeed: { value: settings.seed },
         uBlockSize: { value: settings.blockSize ?? 36 },
         uStrokeLength: { value: settings.strokeLength ?? 200 },
+        uStrokeDensity: { value: settings.strokeDensity ?? 1 },
         uStrokeBlend: { value: settings.strokeBlend ?? 1 },
         uPattern: { value: { brush: 0, blocks: 1, cells: 2 }[settings.pattern] ?? 1 },
         uTextureStrength: { value: settings.textureStrength ?? 1 },
@@ -214,7 +215,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeLength: [12, 300], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], strokeWidth: [2, 20], reflectionStrength: [0, 3], bounceStrength: [0, 2], matteStrength: [0, 1.5] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeLength: [12, 300], strokeDensity: [0, 3], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], strokeWidth: [2, 20], reflectionStrength: [0, 3], bounceStrength: [0, 2], matteStrength: [0, 1.5] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -228,6 +229,7 @@ export class PainterlyRenderer {
     layer.material.uniforms.uSeed.value = s.seed;
     layer.material.uniforms.uBlockSize.value = s.blockSize ?? 36;
     layer.material.uniforms.uStrokeLength.value = s.strokeLength ?? 200;
+    layer.material.uniforms.uStrokeDensity.value = s.strokeDensity ?? 1;
     layer.material.uniforms.uStrokeBlend.value = s.strokeBlend ?? 1;
     layer.material.uniforms.uPattern.value = { brush: 0, blocks: 1, cells: 2 }[s.pattern] ?? 1;
     layer.material.uniforms.uTextureStrength.value = s.textureStrength ?? 1;

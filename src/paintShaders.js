@@ -111,6 +111,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uSeed;
   uniform float uBlockSize;
   uniform float uStrokeLength;
+  uniform float uStrokeDensity;
   uniform float uStrokeBlend;
   uniform int uPattern;
   uniform float uTextureStrength;
@@ -317,40 +318,49 @@ export const lightingLayerFragment = /* glsl */ `
     if (underAlpha <= 0.00001) return vec4(0.0);
     vec4 coat = vec4(pigment * uTint * underAlpha, underAlpha);
     float spacing = max(8.0, uStrokeLength * 0.4);
-    vec2 grid = floor(p / spacing);
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      float row = grid.y + float(y);
-      float stagger = mod(row, 2.0) * 0.5;
-      vec2 id = vec2(floor(p.x / spacing - stagger) + float(x), row);
-      vec2 jitter = vec2(hash(id + uSeed), hash(id + uSeed + 43.0)) - 0.5;
-      vec2 site = (id + vec2(0.5 + stagger, 0.5) + jitter * 0.3) * spacing;
-      vec2 delta = p - site;
-      float random = hash(id + uSeed + 157.0);
-      float strokeLength = max(20.0, uStrokeLength * (0.8 + random * 0.5));
-      float strokeWidth = max(6.0, uStrokeLength * 0.20 * uBrushSize * (0.85 + hash(id + 83.0) * 0.3));
-      // The stamp's painted body occupies only the middle 65% of its canvas.
-      // This rejection also bounds the work to the nine relevant neighbors.
-      if (length(delta) < max(strokeLength, strokeWidth) * 0.48) {
-        vec3 frame = contourFrame(site, receiverUv, max(6.0, uStrokeLength * 0.22));
-        float angle = length(frame.xy) > 0.025 ? atan(frame.y, frame.x) : 0.08;
-        angle += (hash(id + 119.0) - 0.5) * 0.14;
-        vec2 across = vec2(cos(angle), sin(angle));
-        vec2 along = vec2(-across.y, across.x);
-        vec2 uv = vec2(dot(delta, across) / strokeWidth, dot(delta, along) / strokeLength) + 0.5;
-        // A slight bend gives the stroke a hand-drawn path; its bristle edge
-        // and rounded, loaded ends still come from the flat-brush stamp.
-        uv.x += sin(clamp(uv.y, 0.0, 1.0) * 3.14159265) * (random - 0.5) * 0.16;
-        float impression = texture2D(tStrokeStamp, uv).a;
-        // Reuse the surface-aware mean already measured at this fixed anchor.
-        // It holds a broad value across the mark instead of reproducing every
-        // local wash gradient. Bound the difference to keep real light dominant.
-        float batchCoverage = clamp(frame.z, max(0.0, localCoverage - 0.14), min(1.0, localCoverage + 0.14));
-        float load = 0.9 + random * 0.2;
-        float alpha = clamp(mix(localCoverage, batchCoverage, 0.6) * surface * uOpacity * load, 0.0, 1.0);
-        vec3 ink = pigment * uTint * (0.97 + hash(id + 271.0) * 0.06);
-        // Ordered overlapping coats retain readable marks and calm interiors.
-        // A mark cannot invent shading where the measured field is clear.
-        coat = mix(coat, vec4(ink * alpha, alpha), impression * 0.9);
+    // Stable layers of stroke sites: density changes mark count, not opacity,
+    // dimensions or the identity/placement of marks that are already present.
+    for (int pass = 0; pass < 3; pass++) {
+      if (float(pass) >= uStrokeDensity) break;
+      float fraction = min(1.0, uStrokeDensity - float(pass));
+      vec2 shift = pass == 0 ? vec2(0.0) : vec2(0.37, 0.61) * float(pass) * spacing;
+      vec2 grid = floor((p - shift) / spacing);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        float row = grid.y + float(y);
+        float stagger = mod(row, 2.0) * 0.5;
+        vec2 id = vec2(floor((p.x - shift.x) / spacing - stagger) + float(x), row);
+        vec2 markId = id + vec2(137.0, 71.0) * float(pass);
+        if (hash(markId + uSeed + 401.0) > fraction) continue;
+        vec2 jitter = vec2(hash(markId + uSeed), hash(markId + uSeed + 43.0)) - 0.5;
+        vec2 site = (id + vec2(0.5 + stagger, 0.5) + jitter * 0.3) * spacing + shift;
+        vec2 delta = p - site;
+        float random = hash(markId + uSeed + 157.0);
+        float strokeLength = max(20.0, uStrokeLength * (0.8 + random * 0.5));
+        float strokeWidth = max(6.0, uStrokeLength * 0.20 * uBrushSize * (0.85 + hash(markId + 83.0) * 0.3));
+        // The stamp's painted body occupies only the middle 65% of its canvas.
+        // This rejection also bounds the work to the nine relevant neighbors.
+        if (length(delta) < max(strokeLength, strokeWidth) * 0.48) {
+          vec3 frame = contourFrame(site, receiverUv, max(6.0, uStrokeLength * 0.22));
+          float angle = length(frame.xy) > 0.025 ? atan(frame.y, frame.x) : 0.08;
+          angle += (hash(markId + 119.0) - 0.5) * 0.14;
+          vec2 across = vec2(cos(angle), sin(angle));
+          vec2 along = vec2(-across.y, across.x);
+          vec2 uv = vec2(dot(delta, across) / strokeWidth, dot(delta, along) / strokeLength) + 0.5;
+          // A slight bend gives the stroke a hand-drawn path; its bristle edge
+          // and rounded, loaded ends still come from the flat-brush stamp.
+          uv.x += sin(clamp(uv.y, 0.0, 1.0) * 3.14159265) * (random - 0.5) * 0.16;
+          float impression = texture2D(tStrokeStamp, uv).a;
+          // Reuse the surface-aware mean already measured at this fixed anchor.
+          // It holds a broad value across the mark instead of reproducing every
+          // local wash gradient. Bound the difference to keep real light dominant.
+          float batchCoverage = clamp(frame.z, max(0.0, localCoverage - 0.14), min(1.0, localCoverage + 0.14));
+          float load = 0.9 + random * 0.2;
+          float alpha = clamp(mix(localCoverage, batchCoverage, 0.6) * surface * uOpacity * load, 0.0, 1.0);
+          vec3 ink = pigment * uTint * (0.97 + hash(markId + 271.0) * 0.06);
+          // Ordered overlapping coats retain readable marks and calm interiors.
+          // A mark cannot invent shading where the measured field is clear.
+          coat = mix(coat, vec4(ink * alpha, alpha), impression * 0.9);
+        }
       }
     }
     return coat;

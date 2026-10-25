@@ -24,6 +24,17 @@ try {
   const directionalRatio = across / Math.max(along,1);
   assert(directionalRatio > 1.25, `New marks are not elongated strokes: ${directionalRatio}`);
   painter.render(scene,camera); assert(equal(brush,read(layer.target)), 'Brush pattern swims at rest');
+  const densities = {};
+  for (const strokeDensity of [0, 0.25, 3]) {
+    painter.setLayerOptions('occlusion', { strokeDensity }); painter.render(scene, camera);
+    densities[strokeDensity] = read(layer.target);
+  }
+  const sparseCoverage = difference(densities[0], densities[0.25]);
+  const denseCoverage = difference(densities[0], densities[3]);
+  assert(sparseCoverage > 0.02 && denseCoverage > sparseCoverage * 1.5, 'Density does not add actual stroke footprints');
+  painter.setLayerOptions('occlusion', { strokeDensity: 1 }); painter.render(scene, camera);
+  assert(equal(brush, read(layer.target)), 'Returning density to 1 does not restore the current brush treatment');
+  assert(layer.settings.strokeLength === 48 && layer.settings.brushSize === 1.6 && layer.settings.opacity === 0.7, 'Density changed stroke size or opacity');
   const images={brush};
   for(const pattern of ['blocks','cells']) {painter.setLayerOptions('occlusion',{pattern});painter.render(scene,camera);images[pattern]=read(layer.target);}
   const brushVsBlocks=difference(brush,images.blocks),brushVsCells=difference(brush,images.cells);
@@ -36,6 +47,6 @@ try {
   painter.setLayerOptions('occlusion',{seed:71});painter.render(scene,camera);
   assert(difference(brush,read(layer.target))>0.15,'Brush seed does not vary mark placement/load');
   assert(errors.length===0,`Shader compilation failed: ${errors.join('; ')}`);
-  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({directionalRatio,brushVsBlocks,brushVsCells,stableAtRest:true,reversibleModes:true,separateLayers:true,baseAndPhysicalAOUnchanged:true},null,2)}`;
+  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({directionalRatio,brushVsBlocks,brushVsCells,sparseCoverage,denseCoverage,densityPreservesSizeAndOpacity:true,stableAtRest:true,reversibleModes:true,separateLayers:true,baseAndPhysicalAOUnchanged:true},null,2)}`;
 } catch(error) {document.body.dataset.status='failed';document.querySelector('#results').textContent=`FAIL: ${error.message}`;console.error(error);}
 finally{painter.dispose();field.dispose();mesh.geometry.dispose();material.dispose();renderer.dispose();}
