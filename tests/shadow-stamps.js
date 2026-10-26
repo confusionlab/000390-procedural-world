@@ -23,6 +23,8 @@ const equal = (a,b) => a.every((v,i) => v === b[i]);
 const assert = (v,m) => { if (!v) throw new Error(m); };
 const changed = (a,b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]-b[i])+Math.abs(a[i+3]-b[i+3]) > 3) n++; return n; };
 try {
+  // Isolate AO grain from the independently painted highlight islands.
+  painter.setLayerOptions('highlight', { enabled: false });
   const layer = painter.getLayer('occlusion'); layer.material.uniforms.tOcclusion.value = field;
   painter.setLayerOptions('occlusion', { stampLength: 100, stampWidth: 48, stampLengthVariation: 0, stampWidthVariation: 0 });
   painter.render(scene,camera);

@@ -458,9 +458,7 @@ function createWorld() {
     });
     layerEnabled.checked = settings.enabled;
     layerTint.value = settings.tint;
-    ['width', 'reflection', 'matte', 'bounce'].forEach(key => {
-      document.querySelector(`#highlight-${key}-row`).hidden = layerSelect.value !== 'highlight';
-    });
+    document.querySelector('#highlight-threshold-row').hidden = layerSelect.value !== 'highlight';
     document.querySelector('label[for="layer-spill"]').hidden = layerSelect.value === 'highlight';
     document.querySelector('#ao-texture-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
@@ -470,7 +468,6 @@ function createWorld() {
     document.querySelector('#stamp-width-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#stamp-length-variation-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#stamp-width-variation-row').hidden = layerSelect.value === 'highlight';
-    document.querySelector('#stamp-grain-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#stroke-blend-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#shadow-edge-width-row').hidden = layerSelect.value !== 'castShadow';
     document.querySelector('#shadow-edge-strength-row').hidden = layerSelect.value !== 'castShadow';

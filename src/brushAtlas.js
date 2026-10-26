@@ -1,5 +1,52 @@
 import { CanvasTexture, LinearFilter, NoColorSpace, RepeatWrapping } from 'three';
 
+const pigmentHash = (x, y, salt) => {
+  let value = Math.imul(x ^ salt, 374761393) ^ Math.imul(y, 668265263);
+  value = Math.imul(value ^ (value >>> 13), 1274126177);
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
+};
+const pigmentNoise = (x, y, cell, salt) => {
+  const ix = Math.floor(x / cell), iy = Math.floor(y / cell);
+  let fx = x / cell - ix, fy = y / cell - iy;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const a = pigmentHash(ix, iy, salt), b = pigmentHash(ix + 1, iy, salt);
+  const c = pigmentHash(ix, iy + 1, salt), d = pigmentHash(ix + 1, iy + 1, salt);
+  return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+};
+
+function pigmentGrain(x, y, salt = 97) {
+  const field = pigmentNoise(x, y, 8, salt) * 0.56
+    + pigmentNoise(x, y, 22, salt + 17) * 0.28
+    + pigmentNoise(x, y, 58, salt + 31) * 0.08
+    + pigmentNoise(x, y * 0.18, 10, salt + 53) * 0.08;
+  return Math.max(0.12, Math.min(0.88, 0.5 + (field - 0.5) * 1.8));
+}
+
+// Same pigment field as the shadow stamps, without any stamp silhouette.
+// Blend opposite noise domains to make a continuous screen-space tile.
+export function createPigmentGrainTexture() {
+  const size = 512, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d'), pixels = context.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const fx = x / size, fy = y / size;
+    const a = pigmentGrain(x, y), b = pigmentGrain(x - size, y);
+    const c = pigmentGrain(x, y - size), d = pigmentGrain(x - size, y - size);
+    const value = Math.round(((a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy) * 255);
+    const i = (y * size + x) * 4;
+    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = value;
+    pixels.data[i + 3] = 255;
+  }
+  context.putImageData(pixels, 0, 0);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = NoColorSpace;
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.name = 'Continuous pigment grain, without stroke shapes';
+  return texture;
+}
+
 // Generated once. This is a screen-space brush field, never a mesh/UV texture.
 // The four channels contain independently seeded, broad paint shapes with quiet interiors.
 export function createBrushAtlas() {
@@ -172,29 +219,12 @@ export function createShadowBrushStamp() {
   // Pigment granulation is carried in RGB, not holes in the loaded body.
   // Coherent scales survive coarse rendering; there is no independent white
   // speckle coat. Coordinates are local to each stamp, never the final screen.
-  const hash = (x, y, salt) => {
-    let value = Math.imul(x ^ salt, 374761393) ^ Math.imul(y, 668265263);
-    value = Math.imul(value ^ (value >>> 13), 1274126177);
-    return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
-  };
-  const noise = (x, y, cell, salt) => {
-    const ix = Math.floor(x / cell), iy = Math.floor(y / cell);
-    let fx = x / cell - ix, fy = y / cell - iy;
-    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-    const a = hash(ix, iy, salt), b = hash(ix + 1, iy, salt);
-    const c = hash(ix, iy + 1, salt), d = hash(ix + 1, iy + 1, salt);
-    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
-  };
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
   for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
     const i = (y * canvas.width + x) * 4;
     if (!pixels.data[i + 3]) continue;
     const localX = x % 256, salt = 97 + Math.floor(x / 256) * 131;
-    const field = noise(localX, y, 8, salt) * 0.56
-      + noise(localX, y, 22, salt + 17) * 0.28
-      + noise(localX, y, 58, salt + 31) * 0.08
-      + noise(localX, y * 0.18, 10, salt + 53) * 0.08;
-    const pigment = Math.max(0.12, Math.min(0.88, 0.5 + (field - 0.5) * 1.8));
+    const pigment = pigmentGrain(localX, y, salt);
     pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = Math.round(pigment * 255);
   }
   ctx.putImageData(pixels, 0, 0);

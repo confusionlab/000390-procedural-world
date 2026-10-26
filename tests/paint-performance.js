@@ -51,25 +51,22 @@ try {
   assert(painter.paint.width === 960 && painter.paint.height === 576, 'Large display bypasses paint budget');
   assert(painter.resolution.x === 4000 && painter.patches.resolution.x === 4000, 'Brush size no longer uses CSS pixels');
   painter.setSize(128, 128);
-  const transport = painter.highlightTransport.render.bind(painter.highlightTransport);
-  let transportCalls = 0;
-  painter.highlightTransport.render = (...args) => { transportCalls++; return transport(...args); };
-  painter.render(scene, camera);
-  assert(transportCalls === 0, 'Disabled highlight still traces reflections and bounce');
-  assert(read(painter.getLayer('highlight').target).every((v, i) => i % 4 !== 3 || v === 0), 'Disabled startup overlay is not transparent');
-  painter.setLayerOptions('highlight', { enabled: true });
-  painter.render(scene, camera);
-  assert(transportCalls === 1 && read(painter.getLayer('highlight').target).some((v, i) => i % 4 === 3 && v > 0), 'Re-enabling highlights does not restore real paint');
   painter.setLayerOptions('highlight', { enabled: false });
   painter.render(scene, camera);
-  assert(transportCalls === 1, 'Disabling highlights continues transport work');
+  assert(!painter.highlightTransport, 'Threshold highlights still allocate reflection/bounce transport');
+  assert(read(painter.getLayer('highlight').target).every((v, i) => i % 4 !== 3 || v === 0), 'Disabled startup overlay is not transparent');
+  painter.setLayerOptions('highlight', { enabled: true, threshold: 0.1 });
+  painter.render(scene, camera);
+  assert(read(painter.getLayer('highlight').target).some((v, i) => i % 4 === 3 && v > 0), 'Re-enabling highlights does not restore real paint');
+  painter.setLayerOptions('highlight', { enabled: false });
+  painter.render(scene, camera);
   assert(read(painter.getLayer('highlight').target).every((v, i) => i % 4 !== 3 || v === 0), 'Disabled overlay keeps stale highlight paint');
   assert(new Set(Object.values(painter.layers).map(l => l.texture)).size === 4, 'Optimization merged the editable lighting layers');
   assert(errors.length === 0, `Shader compilation failed: ${errors.join('; ')}`);
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify({maxStep, fractionalEdgePixels,
     paintPixelsAt1280x800: 960 * 600, previousRetinaPaintPixels: 2560 * 1600,
-    heavyPixelReduction: '85.94%', disabledTransportSkipped: true, highlightToggleClearsStalePaint: true,
+    heavyPixelReduction: '85.94%', legacyTransportRemoved: true, highlightToggleClearsStalePaint: true,
     separateLightingLayers: true, cssBrushScalePreserved: true}, null, 2)}`;
 } catch (error) {
   document.body.dataset.status = 'failed'; document.querySelector('#results').textContent = `FAIL: ${error.message}`;
