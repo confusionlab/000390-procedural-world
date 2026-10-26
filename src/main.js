@@ -481,6 +481,7 @@ function createWorld() {
     document.querySelector('#stamp-width-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#stamp-length-variation-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#stamp-width-variation-row').hidden = layerSelect.value === 'highlight';
+    document.querySelector('#stamp-grain-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#stroke-blend-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#shadow-edge-width-row').hidden = layerSelect.value !== 'castShadow';
     document.querySelector('#shadow-edge-strength-row').hidden = layerSelect.value !== 'castShadow';

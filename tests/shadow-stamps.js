@@ -15,6 +15,9 @@ for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
   bytes.set([value, value, value, 255], (y * size + x) * 4);
 }
 const field = new THREE.DataTexture(bytes, size, size); field.needsUpdate = true;
+const uniformField = new THREE.DataTexture(new Uint8Array([96,96,96,255]),1,1); uniformField.needsUpdate=true;
+const display = () => { const gl=renderer.getContext(),data=new Uint8Array(size*size*4); gl.readPixels(0,0,size,size,gl.RGBA,gl.UNSIGNED_BYTE,data); return data; };
+const rms = (a,b) => { let total=0,n=0;for(let y=20;y<size-20;y++)for(let x=20;x<size-20;x++)for(let c=0;c<3;c++){const i=(y*size+x)*4+c;total+=(a[i]-b[i])**2;n++;}return Math.sqrt(total/n); };
 const read = target => { const data = new Uint8Array(target.width * target.height * 4); renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, data); return data; };
 const equal = (a,b) => a.every((v,i) => v === b[i]);
 const assert = (v,m) => { if (!v) throw new Error(m); };
@@ -33,6 +36,16 @@ try {
     painter.setLayerOptions('occlusion',{stampLength:100,stampWidth:48,stampLengthVariation:0,stampWidthVariation:0});
   }
   painter.render(scene,camera); assert(equal(initial,read(layer.target)), 'Zero variation does not restore the same stamps');
+  // Measure grain in the completed display, after normalization and contour
+  // reconstruction, not only in the source atlas. Physical shade is uniform.
+  layer.material.uniforms.tOcclusion.value=uniformField;
+  painter.setLayerOptions('occlusion',{stampLength:140,stampWidth:90,stampGrain:0});painter.render(scene,camera);
+  const plainDisplay=display(), grainDisplays=[];
+  for(const stampGrain of [1,2]) {painter.setLayerOptions('occlusion',{stampGrain});painter.render(scene,camera);grainDisplays.push(display());}
+  const visibleGrain=rms(plainDisplay,grainDisplays[0]), strongerGrain=rms(plainDisplay,grainDisplays[1]);
+  assert(visibleGrain>0.75, `Stroke interiors still lose their texture in the final image: ${visibleGrain}`);
+  assert(strongerGrain>visibleGrain*1.5, 'Stroke grain control does not strengthen the deposited pigment');
+  layer.material.uniforms.tOcclusion.value=field;
   painter.setLayerOptions('occlusion',{stampLength:300,stampWidth:240,stampLengthVariation:100,stampWidthVariation:100});
   painter.render(scene,camera); const large = read(layer.target); painter.render(scene,camera);
   assert(equal(large,read(layer.target)), 'Random dimensions change at rest');
@@ -56,6 +69,6 @@ try {
   for(let i=0;i<4;i++) {context.save();context.translate(0,(i+1)*142);context.rotate(-Math.PI/2);context.drawImage(atlas,i*256,0,256,512,0,0,142,512);context.restore();}
   document.body.append(preview);
   assert(errors.length===0,`Shader compilation failed: ${errors.join('; ')}`);
-  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({changes,stableRandomness:true,solidBodyFraction:solidBody/bodyPixels,dryTipFraction:brokenTips/tipPixels,independentLayers:true},null,2)}`;
+  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({changes,visibleGrain,strongerGrain,stableRandomness:true,solidBodyFraction:solidBody/bodyPixels,dryTipFraction:brokenTips/tipPixels,independentLayers:true},null,2)}`;
 } catch(error) {document.body.dataset.status='failed';document.querySelector('#results').textContent=`FAIL: ${error.message}`;console.error(error);}
-finally {painter.dispose();field.dispose();plane.geometry.dispose();material.dispose();renderer.dispose();}
+finally {painter.dispose();field.dispose();uniformField.dispose();plane.geometry.dispose();material.dispose();renderer.dispose();}

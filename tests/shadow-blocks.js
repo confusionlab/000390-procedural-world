@@ -125,6 +125,8 @@ try {
   });
   // Texture gain scales the existing stroke deviations, rather than making
   // the whole AO wash darker. Measure away from clamping at full coverage.
+  // Isolate the legacy brush-contrast gain from the separate pigment grain.
+  painter.setLayerOptions('occlusion', { stampGrain: 0 });
   const strengths = [];
   for (const textureStrength of [0, 1, 2]) {
     painter.setLayerOptions('occlusion', { textureStrength });

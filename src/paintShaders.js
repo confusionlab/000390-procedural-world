@@ -108,6 +108,7 @@ export const lightingLayerFragment = /* glsl */ `
   uniform float uStampWidth;
   uniform float uStampLengthVariation;
   uniform float uStampWidthVariation;
+  uniform float uStampGrain;
   uniform mat4 uInverseProjection;
   uniform vec2 uResolution;
   uniform float uBrushSize;
@@ -407,8 +408,17 @@ export const lightingLayerFragment = /* glsl */ `
               // Keep the measured light shape dominant; stroke samples only
               // articulate its edge, rather than stamping patches over it.
               float block = mix(strongest, blockCoverage(site, receiverUv, strongest), 0.45);
-              float dabAlpha = clamp(block * surface * uOpacity, 0.0, 1.0);
-              vec3 dabInk = pigment * uTint * (0.99 + random * 0.02) * (0.9 + stamp.r * 0.16);
+              // Carry granulation in the deposited paint, not just the stamp
+              // weight: normalized overlap otherwise fills every texture hole.
+              float grainGain = uStampGrain;
+              #if LAYER_KIND == 0
+                // Keep the dedicated grain control from being multiplied again
+                // by the broad AO brush-contrast gain later in this shader.
+                grainGain /= max(1.0, uTextureStrength);
+              #endif
+              float grain = (stamp.r - 0.5) * grainGain;
+              float dabAlpha = clamp(block * surface * uOpacity * (1.0 - grain * 0.24), 0.0, 1.0);
+              vec3 dabInk = pigment * uTint * (0.99 + random * 0.02) * (1.0 + grain * 0.44);
               painted += vec4(dabInk * dabAlpha, dabAlpha) * impression;
               paintWeight += impression;
             }
