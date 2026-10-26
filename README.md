@@ -37,6 +37,10 @@ AO, cast-shadow and tonal-shadow coats each receive their own coverage resolve, 
 
 `/tests/contour-resolve.html` measures staircase variation on a shallow diagonal at unchanged 128×96 resolution, checks complementary pigment boundaries and unchanged flat channels, and checks stroke color at partially transparent edges. `/tests/pigment-lines.html` checks that thin ribbons remain connected in either paint order and orientation.
 
+## Cozy countertop props
+
+The peninsula has an oak tea tray with a round sage enamel kettle, a walnut arch handle, raised ceramic daisies, and two pastel mugs of tea on saucers. A rose biscuit jar and a small biscuit plate sit beside it. Rounded cutting boards, a blue crock of wooden utensils, a bowl of lemons, and potted basil fill out the side and window counters. `src/kitchenProps.js` builds these still lifes entirely from geometry, with hollow mug/crock rims and opaque materials that share the room's daylight, shadows, AO, and painterly treatment. They remain still when the camera rests and need no external assets.
+
 ## Softened furniture edges
 
 Cabinet bodies, shaker frames, handles, pantry panels, the bench, and the small worktops use dimensioned, flat chamfer faces. The default width is 22 mm, capped at 30% of the thinnest dimension for narrow trim. Matching pieces share geometry, and their dimensions are baked in so the bevel is not stretched by scaling. The U-shaped countertop has a 22 mm extruded edge bevel while retaining its 65 mm slab thickness and top sink opening. Walls, floor planks, and blinds retain their original geometry.

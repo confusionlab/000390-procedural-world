@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PainterlyRenderer } from './PainterlyRenderer.js';
 import { createRoomShell, addWindowDaylight } from './roomShell.js';
+import { createKitchenProps } from './kitchenProps.js';
 import './style.css';
 
 const host = document.querySelector('#scene');
@@ -273,6 +274,8 @@ function createWorld() {
       room.add(ring);
     }
   }
+
+  room.add(createKitchenProps());
 
   // The pantry divides the kitchen from a small tiled entrance.
   box(0.16, 2.68, 3.37, -2.03, 1.34, 0.06, m.plaster);
