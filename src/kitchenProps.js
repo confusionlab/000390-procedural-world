@@ -65,12 +65,16 @@ export function createKitchenProps() {
     ellipsoid(parent, m.butter, [x, y, z + 0.008 * scale], [0.018 * scale, 0.018 * scale, 0.009 * scale]);
   }
 
-  // Peninsula tea tray: a generous silhouette, a short open spout, and a
-  // walnut arch leave the kettle readable even through the broad paint marks.
-  const tea = group('Afternoon tea on an oak tray', 0.91, counterHeight, 0.98, -0.12);
+  // A compact tea tray sits to the right of the sink. Scaling its whole
+  // setting gives ordinary 11 cm mugs and a 70 × 39 cm tray.
+  const tea = group('Afternoon tea on an oak tray', 2.32, counterHeight, -2.5);
+  tea.scale.setScalar(0.6);
   rounded(tea, m.wood, [1.16, 0.035, 0.65], [0, 0.0175, 0], 0.025);
   for (const z of [-0.305, 0.305]) rounded(tea, m.wood, [1.12, 0.028, 0.025], [0, 0.045, z]);
   const kettle = group('Sage daisy enamel kettle', -0.24, 0.035, -0.035, -0.35, tea);
+  // Together with the tray scale: a 21 cm body diameter, 28 cm total height.
+  // Scale at its base so the kettle continues to sit directly on the tray.
+  kettle.scale.setScalar(0.75);
   lathe(kettle, m.sage, [[0, 0], [0.15, 0], [0.205, 0.035], [0.235, 0.13],
     [0.225, 0.24], [0.17, 0.32], [0.12, 0.34], [0, 0.34]]);
   ring(kettle, m.cream, 0.163, 0.012, 0, 0.316, 0);
@@ -105,13 +109,13 @@ export function createKitchenProps() {
   mug('Blush tea mug and saucer', 0.25, 0.13, m.rose, 0.2);
   mug('Butter yellow tea mug and saucer', 0.34, -0.17, m.butter, -0.7);
 
-  const jar = group('Rose biscuit jar with a wooden lid', 1.91, counterHeight, 1.05, -0.1);
+  const jar = group('Rose biscuit jar with a wooden lid', 2.94, counterHeight, -2.26, -0.1);
   lathe(jar, m.rose, [[0, 0], [0.12, 0], [0.151, 0.035], [0.152, 0.24],
     [0.128, 0.285], [0.125, 0.31], [0, 0.31]]);
   cylinder(jar, m.wood, 0.148, 0.037, 0, 0.318, 0);
   ellipsoid(jar, m.walnut, [0, 0.355, 0], [0.033, 0.027, 0.033]);
   daisy(jar, 0, 0.165, 0.152);
-  const plate = group('Two little biscuits', 1.68, counterHeight, 1.22);
+  const plate = group('Two little biscuits', 2.55, counterHeight, -2.12);
   lathe(plate, m.blue, [[0, 0], [0.12, 0], [0.142, 0.021], [0.13, 0.033], [0, 0.016]]);
   for (const [x, z, angle] of [[-0.045, 0.005, -0.25], [0.04, -0.024, 0.3]]) {
     const biscuit = rounded(plate, m.butter, [0.092, 0.024, 0.066], [x, 0.035, z], 0.01);
@@ -132,10 +136,10 @@ export function createKitchenProps() {
     hole.name = 'Cutting board handle inset';
     b.position.y += counterHeight - new THREE.Box3().setFromObject(b).min.y;
   }
-  board('Large rounded oak cutting board', -1.0, 0.38, 0.43, m.wood, -0.14);
-  board('Small butter cutting board', -0.74, 0.27, 0.32, m.butter, -0.1);
+  board('Large rounded oak cutting board', -1.90, 0.38, 0.43, m.wood, -0.14);
+  board('Small butter cutting board', -1.64, 0.27, 0.32, m.butter, -0.1);
 
-  const crock = group('Blue utensil crock with wooden spoons', 2.74, counterHeight, -0.52);
+  const crock = group('Blue utensil crock with wooden spoons', 2.70, counterHeight, -1.75);
   lathe(crock, m.blue, [[0, 0], [0.102, 0], [0.118, 0.025], [0.113, 0.24],
     [0.101, 0.25], [0.09, 0.24], [0.086, 0.04], [0, 0.04]]);
   for (const [x, z, angle, spatula] of [[-0.045, -0.02, 0.22, false], [0.038, -0.025, -0.23, true], [0.005, 0.04, 0.03, false]]) {
@@ -147,7 +151,7 @@ export function createKitchenProps() {
   }
   ring(crock, m.cream, 0.107, 0.009, 0, 0.243, 0);
 
-  const herb = group('Basil in a terracotta pot', 2.57, counterHeight, -2.57);
+  const herb = group('Basil in a terracotta pot', 2.94, counterHeight, -2.70);
   cylinder(herb, m.clay, 0.107, 0.18, 0, 0.09, 0, 0.14);
   ring(herb, m.clay, 0.135, 0.018, 0, 0.178, 0);
   cylinder(herb, m.soil, 0.123, 0.009, 0, 0.172, 0);
@@ -163,7 +167,7 @@ export function createKitchenProps() {
     }
   }
 
-  const fruit = group('Cream bowl of sunny lemons', 2.77, counterHeight, 0.12);
+  const fruit = group('Cream bowl of sunny lemons', 0.68, counterHeight, -2.52);
   lathe(fruit, m.cream, [[0, 0], [0.08, 0], [0.17, 0.07], [0.19, 0.13],
     [0.176, 0.137], [0.153, 0.08], [0.07, 0.025], [0, 0.025]]);
   for (const [x, y, z, angle] of [[-0.068, 0.12, 0.018, -0.5], [0.061, 0.12, 0.02, 0.3], [0, 0.17, -0.056, -0.2]]) {

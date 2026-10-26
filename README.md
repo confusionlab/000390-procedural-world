@@ -47,7 +47,7 @@ AO, cast-shadow and tonal-shadow coats each receive their own coverage resolve, 
 
 ## Cozy countertop props
 
-The peninsula has an oak tea tray with a round sage enamel kettle, a walnut arch handle, raised ceramic daisies, and two pastel mugs of tea on saucers. A rose biscuit jar and a small biscuit plate sit beside it. Rounded cutting boards, a blue crock of wooden utensils, a bowl of lemons, and potted basil fill out the side and window counters. `src/kitchenProps.js` builds these still lifes entirely from geometry, with hollow mug/crock rims and opaque materials that share the room's daylight, shadows, AO, and painterly treatment. They remain still when the camera rests and need no external assets.
+The props are grouped on the counters beside the sink, leaving the peninsula clear. An oak tea tray holds a round sage enamel kettle with a walnut arch handle and raised ceramic daisies, plus two pastel mugs of tea on saucers. The kettle has a 21 cm body diameter and stands about 28 cm tall including its handle; the mugs are about 11 cm tall. A rose biscuit jar, a biscuit plate, rounded cutting boards, a blue crock of wooden utensils, a bowl of lemons, and potted basil surround the tea setting without covering the sink. `src/kitchenProps.js` builds these still lifes entirely from geometry, with hollow mug/crock rims and opaque materials that share the room's daylight, shadows, AO, and painterly treatment. They remain still when the camera rests and need no external assets.
 
 ## Softened furniture edges
 
