@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PainterlyRenderer } from './PainterlyRenderer.js';
 import { createRoomShell, addWindowDaylight } from './roomShell.js';
 import { createKitchenProps } from './kitchenProps.js';
+import { setupSavedSettings } from './savedSettings.js';
 import './style.css';
 
 const host = document.querySelector('#scene');
@@ -524,5 +525,6 @@ function createWorld() {
   }
   new ResizeObserver(resize).observe(host);
   resize();
+  setupSavedSettings(painter, { getView: () => selectedView, setView });
   host.dataset.ready = 'true';
 }

@@ -29,6 +29,10 @@ Disabled/zero-opacity overlays are cleared once and skip their brush shader. Hig
 
 `/tests/paint-performance.html` checks softened coarse diagonals, no color overshoot or changed flat interiors, bounded paint sizes, CSS brush coordinates, skipped inactive transport, and correct enable/disable behavior. It measures buffer work, not phone FPS.
 
+## Saved settings
+
+Open **Paint settings** and click **Save settings** to reopen with the same base paint, pigment patches, all four lighting layers, Painterly/Original mode, layer preview, and selected camera view. Edits stay live; saving replaces the last saved configuration. Settings are stored in this browser for this site, so they survive refreshes and reopening but do not sync across devices or different site addresses. Clearing site data removes them. Invalid or unavailable storage does not prevent the scene from opening.
+
 ## Shadow stamp shape and variation
 
 Under **Lighting strokes**, the shadow layers have independent **Stroke length** (16–300 CSS pixels) and **Stroke width** (8–240 CSS pixels). These set the dimensions of each brush stamp separately from the block guide. **Length variation** and **Width variation** each range from 0–100% and specify a seeded ± percentage around the corresponding base size. A base length of 200 with 20% variation yields approximately 160–240; zero gives identical dimensions. Defaults are ±20% length and ±15% width. Random values remain stable while the view is still. Extremely small randomized dimensions have a two-pixel floor.

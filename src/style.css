@@ -24,6 +24,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid #53674d; outline-offs
 .paint-toolbar svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 #paint-panel { width: 254px; max-height: calc(100svh - 330px); overflow: auto; overscroll-behavior: contain; margin-top: 9px; background: #faf8f1f5; border: 1px solid #b3b5a34d; border-radius: 9px; padding: 17px; box-shadow: 0 6px 20px #383e2f0d; backdrop-filter: blur(14px); }
 .paint-panel-title { margin: 0 0 18px; font-family: 'Libre Caslon Display', Georgia, serif; font-size: 21px; }
+.paint-save-bar { position: sticky; top: -17px; z-index: 1; margin: 0 -17px 18px; padding: 12px 17px; background: #faf8f1; border-bottom: 1px solid #b3b5a34d; }
+#save-settings { width: 100%; padding: 9px 12px; border: 1px solid #4b5a44; border-radius: 5px; background: #4b5a44; color: #f4f3e9; font-size: 11px; }
+#save-settings:hover { background: #3c4a36; }
+#save-status { margin: 8px 0 0; font-size: 10px; line-height: 1.5; color: #777d72; }
 #paint-controls { border: 0; padding: 0; margin: 0; }
 #paint-controls label { display: grid; grid-template-columns: 1fr auto; gap: 9px; margin-top: 16px; font-size: 10px; }
 #paint-controls label:first-child { margin-top: 0; }
