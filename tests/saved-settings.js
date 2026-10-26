@@ -41,7 +41,10 @@ try {
     change(doc, '#layer-brush', 0.8 + i * 0.1);
     change(doc, '#layer-enabled', i % 2 === 1, 'change');
     change(doc, '#layer-tint', colors[i]);
-    if (name === 'highlight') change(doc, '#highlight-threshold', 0.72);
+    if (name === 'highlight') {
+      change(doc, '#highlight-threshold', 0.72);
+      change(doc, '#highlight-offset', -3.5);
+    }
     else change(doc, '#stamp-length', 100 + i * 20);
   });
   change(doc, '#layer-preview', 'highlight', 'change');
@@ -64,7 +67,7 @@ try {
     assert(doc.querySelector('#layer-opacity').value === (0.21 + i * 0.1).toFixed(2), `${name} renderer settings survive reopening`);
     assert(doc.querySelector('#layer-tint').value === colors[i] && doc.querySelector('#layer-enabled').checked === (i % 2 === 1), `${name} color and visibility survive reopening`);
   });
-  assert(doc.querySelector('#highlight-threshold').value === '0.72', 'Highlight-specific settings survive reopening');
+  assert(doc.querySelector('#highlight-threshold').value === '0.72' && doc.querySelector('#highlight-offset').value === '-3.5', 'Highlight threshold and signed offset survive reopening');
   doc.querySelector('#paint-toggle').click();
   doc.querySelector('#save-settings').click();
   doc = await open();

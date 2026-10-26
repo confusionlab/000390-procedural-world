@@ -110,12 +110,14 @@ http://localhost:3900/tests/shadow-edges.html checks a hard shadow already baked
 
 The **Highlights** layer is an independent screen-space RGBA coat after AO and shadows, replacing the previous reflection/bounce highlight treatment. It thresholds luminance from the **lit scene before paint and AO**: brightness is `1 - exp(-linearLuminance * 0.8)`. **Highlight threshold** (0–1, default 0.15) selects receiving pixels; lowering it creates larger/more islands. Every connected above-threshold region supplies its own silhouette. The region is filled completely, including small islands and thin ribbons: there is no brush stamp, placement grid, or stamp-shaped clipping. Threshold 1 clears the layer. A subpixel edge transition and the existing display reconstruction keep the boundaries crisp without introducing a wide feather.
 
+**Highlight offset** (−24 to +24 CSS pixels, default 0) changes those regions in screen space: positive expands, negative contracts. A bounded two-pass Euclidean distance transform produces round offsets rather than square dilation or scattered brush stamps. This runs only for an active highlight layer with a nonzero offset. Grain is applied afterward, so it cannot affect the offset shape. Expansion may intentionally overpaint dark pixels or extend past a surface silhouette; contraction can remove small islands and narrow ribbons. Zero bypasses both passes and restores the original threshold mask exactly. The offset uses CSS pixels independently of the paint resolution and is included in Save settings.
+
 Each island is painted with solid off-white pigment (default `#fff4dc`), independently of the material underneath. **Stroke color** changes that pigment, **Stroke grain** (0–2) changes its interior texture, and **Brush size** changes the screen-space grain scale. The continuous grain field uses the same multiscale pigment generator as the shadow strokes, without their stamp silhouettes. It is evaluated in screen coordinates and never changes the threshold mask, cuts holes, or merges/splits islands. Grain 0 gives perfectly flat color. **Opacity** controls the whole coat. Stamp length, width, and variation controls are hidden for highlights because the threshold regions now determine their shapes.
 
 ```js
 painter.setLayerOptions('highlight', {
   enabled: true, threshold: 0.15, opacity: 1, tint: '#fff4dc',
-  stampGrain: 1, brushSize: 1,
+  stampGrain: 1, brushSize: 1, offset: 0,
 });
 ```
 

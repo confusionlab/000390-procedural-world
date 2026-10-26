@@ -42,6 +42,15 @@ try {
   assert(leaked===0,'Highlights leak onto dark pixels or outside receiving surfaces');
   assert(solid/painted>0.8,'Stroke bodies are a transparent wash instead of solid paint');
   assert(colorError<=1,'Flat highlight pigment is not the configured off-white');
+  const expanded=paint({offset:4}), contracted=paint({offset:-4});
+  assert(count(expanded)>count(flat)&&count(contracted)<count(flat),'Signed highlight offset does not expand and shrink islands');
+  const alphaAt=(pixels,x,y)=>pixels[(y*size+x)*4+3];
+  assert(alphaAt(expanded,62,60)>200,'Positive CSS-pixel offset does not extend a bright island');
+  assert(alphaAt(expanded,61,16)>200&&alphaAt(expanded,61,8)===0,'Expansion uses square corners instead of a round pixel-distance offset');
+  assert(alphaAt(contracted,66,60)===0,'Negative offset does not inset the highlight boundary');
+  assert(alphaAt(contracted,20,50)===0,'Shrinking does not remove a ribbon narrower than the offset');
+  const reset=paint({offset:0});
+  assert(reset.every((v,i)=>v===flat[i]),'Zero offset does not recover the original island mask');
   let missingIslandPixels=0;
   for(let y=14;y<size-2;y++)for(let x=2;x<size-2;x++)if(island(x,y)&&island(x-1,y)&&island(x+1,y)&&island(x,y-1)&&island(x,y+1)&&flat[(y*size+x)*4+3]<250)missingIslandPixels++;
   assert(missingIslandPixels===0,'Highlight islands have stamp-shaped gaps or missing thin regions');
@@ -59,7 +68,17 @@ try {
   const aoAfter=read(painter.layers.occlusion.target),castAfter=read(painter.layers.castShadow.target);
   assert(ao.every((v,i)=>v===aoAfter[i])&&cast.every((v,i)=>v===castAfter[i]),'Highlight controls alter shadow layers');
   const off=paint({enabled:false});assert(off.every((v,i)=>i%4!==3||v===0),'Disabled layer keeps stale paint');
+  const cssBoundaries=[];
+  for(const scale of [1,0.5]) {
+    painter.paintScale=scale;painter.setSize(size,size);
+    const pixels=paint({enabled:true,offset:4,threshold:0.65});
+    const width=layer.target.width,height=layer.target.height,y=Math.floor(16*height/size);
+    let first=-1;
+    for(let x=Math.floor(48*width/size);x<width;x++)if(pixels[(y*width+x)*4+3]>200){first=(x+0.5)*size/width;break;}
+    cssBoundaries.push(first);
+  }
+  assert(cssBoundaries.every(x=>x>0)&&Math.abs(cssBoundaries[0]-cssBoundaries[1])<=2,'Highlight offset changes size with paint resolution');
   assert(errors.length===0,`Shader compilation failed: ${errors.join('; ')}`);
-  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({painted,solid,missingIslandPixels,solidFraction:solid/painted,leaked,colorError,grainChange,thresholdControllable:true,stable:true,separateLayers:true},null,2)}`;
+  document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({painted,solid,expanded:count(expanded),contracted:count(contracted),missingIslandPixels,solidFraction:solid/painted,leaked,colorError,grainChange,cssBoundaries,thresholdControllable:true,stable:true,separateLayers:true},null,2)}`;
 } catch(error) {document.body.dataset.status='failed';document.querySelector('#results').textContent=`FAIL: ${error.message}`;console.error(error);}
 finally {painter.dispose();input.dispose();silhouette.dispose();plane.geometry.dispose();material.dispose();renderer.dispose();}
