@@ -12,14 +12,14 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3900. The **Inside** view starts at eye level beneath the ceiling. Drag to orbit freely, right-drag or Shift-drag to pan in screen space, and scroll to zoom. On touch screens, one finger orbits; two fingers pan and pinch to zoom. Camera movement is no longer restricted to the room or the selected preset's viewing angles. **Perspective** and **Top view** show the room as a cutaway; **Reset** restores the selected view.
+Open http://localhost:3900. The scene starts at eye level inside the room. Drag to orbit freely, right-drag or Shift-drag to pan in screen space, and scroll to zoom. On touch screens, one finger orbits; two fingers pan and pinch to zoom. The transparent settings icon sits at the top-right corner; the whole-scene **Painterly On/Off** toggle is a row inside that panel. There are no view selectors or reset button. Save settings preserves exact camera framing.
 
 ```sh
 pnpm build     # Static production files in dist/
 pnpm preview   # Serve the production build locally
 ```
 
-The scene is in `src/main.js`, the page styles are in `src/style.css`, and the minimal HTML interface is in `index.html`. There are no downloaded 3D models or texture assets. Google Fonts supplies the optional page typography; local serif and sans-serif fonts provide fallbacks. The renderer rests while the camera is still and respects reduced-motion preferences for camera transitions.
+The scene is in `src/main.js`, the page styles are in `src/style.css`, and the minimal HTML interface is in `index.html`. There are no downloaded 3D models or texture assets. Google Fonts supplies the optional page typography; local serif and sans-serif fonts provide fallbacks. The renderer rests while the camera and settings are still.
 
 ## Paint performance and soft reconstruction
 
@@ -31,7 +31,7 @@ Disabled/zero-opacity overlays are cleared once and skip their brush shader. Thr
 
 ## Saved settings
 
-Open **Paint settings** and click **Save settings** to reopen with the same base paint, pigment patches, all four lighting layers, Painterly/Original mode, layer preview, selected camera view, and exact camera framing (position, orbit/pan target, orientation, field of view, and zoom). After moving the camera, click Save settings to keep that framing on reload. Resizing changes the viewport aspect without resetting your camera. Older saves without framing still open at their selected preset. Edits stay live; saving replaces the last saved configuration. Settings are stored in this browser for this site, so they survive refreshes and reopening but do not sync across devices or different site addresses. Clearing site data removes them. Invalid or unavailable storage does not prevent the scene from opening.
+Open **Paint settings** and click **Save settings** to reopen with the same base paint, pigment patches, all four lighting layers, Painterly/Original mode, layer preview, and exact camera framing (position, orbit/pan target, orientation, field of view, and zoom). After moving the camera, click Save settings to keep that framing on reload. Resizing changes the viewport aspect without resetting your camera. Older saves without framing open in the Inside view; saved camera framing is still restored. Edits stay live; saving replaces the last saved configuration. Settings are stored in this browser for this site, so they survive refreshes and reopening but do not sync across devices or different site addresses. Clearing site data removes them. Invalid or unavailable storage does not prevent the scene from opening.
 
 The **Sunlight** section adds **Sun rotation** (−180° to 180°, default 0° relative to the original direction) and **Sun strength** (0–15, default 7.5). Rotation turns the directional sun around the room while preserving its elevation. Real window openings and walls still admit or block the rays; some directions leave the room mostly shaded. Strength 0 removes the direct sun while retaining the separate skylight and ambient fill. Both controls work in Painterly and Original mode, update cached shadows, and are included in Save settings. Older saves without sunlight values retain the defaults.
 

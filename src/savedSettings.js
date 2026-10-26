@@ -1,7 +1,7 @@
 const STORAGE_KEY = 'procedural-world.settings.v1';
 
 // Store only editable values, never renderer objects or GPU resources.
-export function setupSavedSettings(painter, { getView, setView, getCamera, setCamera, onCameraChange }) {
+export function setupSavedSettings(painter, { getCamera, setCamera, onCameraChange }) {
   const panel = document.querySelector('#paint-panel');
   const status = document.querySelector('#save-status');
   const layerSelect = document.querySelector('#lighting-layer');
@@ -28,7 +28,6 @@ export function setupSavedSettings(painter, { getView, setView, getCamera, setCa
       layers: Object.fromEntries(layerNames.map(name => [name, { ...painter.getLayer(name).settings }])),
       selectedLayer: layerSelect.value,
       preview: preview.value,
-      view: getView(),
       camera: getCamera(),
     };
   }
@@ -76,7 +75,6 @@ export function setupSavedSettings(painter, { getView, setView, getCamera, setCa
       if ([...preview.options].some(option => option.value === saved.preview)) preview.value = saved.preview;
       dispatch(preview, 'change');
       if (typeof saved.enabled === 'boolean' && saved.enabled !== painter.enabled) paintToggle.click();
-      if (['interior', 'perspective', 'top'].includes(saved.view)) setView(saved.view, false);
       if (saved.camera) setCamera(saved.camera);
       notify('Saved settings loaded.');
     }
@@ -89,7 +87,6 @@ export function setupSavedSettings(painter, { getView, setView, getCamera, setCa
   panel.addEventListener('input', markUnsaved);
   panel.addEventListener('change', markUnsaved);
   paintToggle.addEventListener('click', markUnsaved);
-  document.querySelectorAll('button[data-view]').forEach(button => button.addEventListener('click', markUnsaved));
   document.querySelector('#save-settings').addEventListener('click', () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(capture()));

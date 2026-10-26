@@ -63,7 +63,6 @@ try {
     else change(doc, '#stamp-length', 100 + i * 20);
   });
   change(doc, '#layer-preview', 'highlight', 'change');
-  doc.querySelector('[data-view="top"]').click();
   moveCamera(doc);
   doc.querySelector('#save-settings').click();
   const saved = localStorage.getItem(key);
@@ -79,7 +78,7 @@ try {
   assert(doc.querySelector('#sun-rotation').value === '35' && doc.querySelector('#sun-strength').value === '4.2', 'Reopening restores sunlight direction and strength');
   assert(doc.querySelector('output[for="bevel-contrast"]').value === '0.45', 'Restored output labels match controls');
   assert(doc.querySelector('#patch-width').value === '3.5' && !doc.querySelector('#patch-enabled').checked, 'Reopening restores pigment patches');
-  assert(doc.querySelector('#app').dataset.view === 'top', 'Reopening restores selected camera view');
+  assert(doc.querySelector('#app').dataset.view === 'interior' && !doc.querySelector('button[data-view], #reset-view'), 'Scene retains Inside mode without view selectors');
   doc.querySelector('#save-settings').click();
   assert(sameCamera(savedCamera,JSON.parse(localStorage.getItem(key)).camera), 'Reopening restores exact panned and zoomed camera framing');
   assert(doc.querySelector('#layer-preview').value === 'highlight' && doc.querySelector('#app').classList.contains('layer-isolated'), 'Reopening restores layer preview');
@@ -93,7 +92,7 @@ try {
   doc.querySelector('#paint-toggle').click();
   doc.querySelector('#save-settings').click();
   doc = await open();
-  assert(doc.querySelector('#paint-toggle').textContent.trim() === 'Original' && doc.querySelector('#paint-controls').disabled, 'Original mode survives reopening');
+  assert(doc.querySelector('#paint-toggle').getAttribute('aria-pressed') === 'false' && doc.querySelector('#paint-state').textContent === 'Off' && doc.querySelector('#paint-controls').disabled, 'Original mode survives reopening');
   assert(!doc.querySelector('#daylight-controls').disabled, 'Sunlight controls remain available in Original mode');
   const storageDescriptor = Object.getOwnPropertyDescriptor(frame.contentWindow, 'localStorage');
   Object.defineProperty(frame.contentWindow, 'localStorage', {

@@ -10,15 +10,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid #53674d; outline-offs
 #scene { position: absolute; inset: 0; }
 #scene canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #scene canvas:active { cursor: grabbing; }
-.paint-toolbar { position: absolute; right: 42px; top: 103px; z-index: 2; }
-.paint-buttons { display: flex; justify-content: flex-end; }
-.paint-buttons button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 36px; border: 1px solid #b3b5a34d; background: #f6f4edeb; font-size: 10px; }
-.paint-buttons button:hover { background: #fffdf5; }
-#paint-toggle { padding: 0 12px; border-radius: 7px 0 0 7px; }
-#paint-toggle[aria-pressed="true"] { color: #4b5a44; }
-#paint-settings { border-left: 0; border-radius: 0 7px 7px 0; width: 35px; }
+.paint-toolbar { position: absolute; right: 0; top: 0; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; }
+#paint-settings { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 0; background: none; color: #f3eee2; filter: drop-shadow(0 1px 2px #17222599); }
+#paint-settings:hover { color: #fff; }
+#paint-settings:focus-visible { outline-offset: -4px; }
+#paint-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; border: 0; border-bottom: 1px solid #b3b5a34d; padding: 0 0 16px; margin: 0 0 20px; background: none; font-size: 11px; text-align: left; }
+#paint-state { padding: 4px 9px; border-radius: 12px; background: #d9dccf; color: #656c5e; }
+#paint-toggle[aria-pressed="true"] #paint-state { background: #4b5a44; color: #f4f3e9; }
 .paint-toolbar svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
-#paint-panel { width: 254px; max-height: calc(100svh - 330px); overflow: auto; overscroll-behavior: contain; margin-top: 9px; background: #faf8f1f5; border: 1px solid #b3b5a34d; border-radius: 9px; padding: 17px; box-shadow: 0 6px 20px #383e2f0d; backdrop-filter: blur(14px); }
+#paint-panel { width: 254px; max-height: calc(100svh - 60px); overflow: auto; overscroll-behavior: contain; margin: 0 8px 8px; background: #faf8f1f5; border: 1px solid #b3b5a34d; border-radius: 9px; padding: 17px; box-shadow: 0 6px 20px #383e2f0d; backdrop-filter: blur(14px); }
 .paint-save-bar { position: sticky; top: -17px; z-index: 1; margin: 0 -17px 18px; padding: 12px 17px; background: #faf8f1; border-bottom: 1px solid #b3b5a34d; }
 #save-settings { width: 100%; padding: 9px 12px; border: 1px solid #4b5a44; border-radius: 5px; background: #4b5a44; color: #f4f3e9; font-size: 11px; }
 #save-settings:hover { background: #3c4a36; }
@@ -40,22 +40,4 @@ button:focus-visible, a:focus-visible { outline: 2px solid #53674d; outline-offs
 .paint-toolbar [hidden] { display: none !important; }
 #app[data-view="interior"] #scene::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, #17222566, transparent 35%, transparent 70%, #17222566); }
 #app.layer-isolated #scene::after { display: none; }
-.view-controls { position: absolute; bottom: 87px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
-.view-switch, .icon-button { background: rgb(250 249 245 / 88%); border: 1px solid rgb(122 124 109 / 16%); box-shadow: 0 4px 16px #4e4a3910; border-radius: 9px; backdrop-filter: blur(12px); }
-.view-switch { display: flex; padding: 4px; gap: 3px; }
-.view-switch button { border: 0; background: transparent; display: flex; gap: 8px; align-items: center; padding: 10px 13px; border-radius: 5px; font-size: 10px; color: #84877c; transition: color .2s, background .2s; white-space: nowrap; }
-.view-switch button:hover { color: #353f32; background: #dedfd455; }
-.view-switch button.active { color: #f4f3e9; background: #4b5a44; }
-.view-controls svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
-.icon-button { display: grid; place-items: center; width: 44px; transition: background .2s; }
-.icon-button:hover { background: #fffdf7; }
 #scene-error { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 350px; padding: 24px; background: #faf9f4; border-radius: 8px; font-size: 14px; line-height: 1.5; }
-@media (max-width: 700px) {
-  .paint-toolbar { top: 214px; right: 24px; }
-  .paint-buttons button { height: 38px; font-size: 9px; }
-  .view-controls { bottom: 74px; }
-  .view-switch button { padding: 10px 9px; gap: 6px; }
-}
-@media (max-height: 650px) and (min-width: 701px) {
-  .view-controls { bottom: 65px; }
-}

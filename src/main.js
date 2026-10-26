@@ -321,80 +321,33 @@ function createWorld() {
 
   // Render only while the view is changing. A still room needs no idle GPU work.
   let animationFrame = 0;
-  let transition = null;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let selectedView = 'interior';
-
-  function viewPreset(view) {
+  function initializeCamera() {
     const narrow = host.clientWidth / host.clientHeight < 0.9;
-    if (view === 'interior') return {
-      position: narrow ? new THREE.Vector3(-0.35, 1.65, 2.85) : new THREE.Vector3(-0.8, 1.75, 2.95),
-      target: narrow ? new THREE.Vector3(1, 1.45, -1.3) : new THREE.Vector3(0.9, 1.35, -1.2),
-      fov: narrow ? 76 : 60,
-    };
-    return {
-      position: view === 'top' ? new THREE.Vector3(-0.35, narrow ? 32 : 18, 0.12)
-        : narrow ? new THREE.Vector3(-18.5, 21.2, 26.7) : new THREE.Vector3(-8.4, 9.6, 12.3),
-      target: new THREE.Vector3(-0.35, 0.8, 0),
-      fov: 36,
-    };
+    camera.position.copy(narrow ? new THREE.Vector3(-0.35, 1.65, 2.85) : new THREE.Vector3(-0.8, 1.75, 2.95));
+    controls.target.copy(narrow ? new THREE.Vector3(1, 1.45, -1.3) : new THREE.Vector3(0.9, 1.35, -1.2));
+    camera.fov = narrow ? 76 : 60;
+    camera.updateProjectionMatrix();
+    controls.update();
   }
 
   function render() {
     animationFrame = 0;
-    if (transition) {
-      const progress = Math.min((performance.now() - transition.start) / 750, 1);
-      const ease = 1 - Math.pow(1 - progress, 3);
-      camera.position.lerpVectors(transition.from, transition.to, ease);
-      controls.target.lerpVectors(transition.fromTarget, transition.toTarget, ease);
-      camera.fov = THREE.MathUtils.lerp(transition.fromFov, transition.toFov, ease);
-      camera.updateProjectionMatrix();
-      if (progress === 1) transition = null;
-    }
     const moved = controls.update();
     painter.render(scene, camera);
-    if (moved || transition) requestRender();
+    if (moved) requestRender();
   }
 
   function requestRender() {
     if (!animationFrame) animationFrame = requestAnimationFrame(render);
   }
 
-  function setView(view, animate = true) {
-    selectedView = view;
-    document.querySelector('#app').dataset.view = view;
-    const preset = viewPreset(view);
-    if (animate && !reducedMotion.matches) {
-      transition = { from: camera.position.clone(), to: preset.position, fromTarget: controls.target.clone(),
-        toTarget: preset.target, fromFov: camera.fov, toFov: preset.fov, start: performance.now() };
-    } else {
-      transition = null;
-      camera.position.copy(preset.position);
-      controls.target.copy(preset.target);
-      camera.fov = preset.fov;
-      camera.updateProjectionMatrix();
-      controls.update();
-    }
-    document.querySelectorAll('[data-view]').forEach(button => {
-      const active = button.dataset.view === view;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-    requestRender();
-  }
-
   controls.addEventListener('change', requestRender);
-  controls.addEventListener('start', () => { transition = null; });
-  document.querySelectorAll('[data-view]').forEach(button => {
-    button.addEventListener('click', () => setView(button.dataset.view));
-  });
-  document.querySelector('#reset-view').addEventListener('click', () => setView(selectedView));
 
   const paintToggle = document.querySelector('#paint-toggle');
   paintToggle.addEventListener('click', () => {
     painter.enabled = !painter.enabled;
     paintToggle.setAttribute('aria-pressed', String(painter.enabled));
-    paintToggle.querySelector('span').textContent = painter.enabled ? 'Painterly' : 'Original';
+    document.querySelector('#paint-state').textContent = painter.enabled ? 'On' : 'Off';
     document.querySelector('#paint-controls').disabled = !painter.enabled;
     document.querySelector('#app').classList.toggle('layer-isolated', painter.enabled
       && !['composite', 'base'].includes(document.querySelector('#layer-preview').value));
@@ -509,7 +462,7 @@ function createWorld() {
     renderer.setSize(width, height);
     painter.setSize(width, height);
     if (!cameraInitialized) {
-      setView(selectedView, false);
+      initializeCamera();
       cameraInitialized = true;
     }
     requestRender();
@@ -517,11 +470,9 @@ function createWorld() {
   new ResizeObserver(resize).observe(host);
   resize();
   setupSavedSettings(painter, {
-    getView: () => selectedView, setView,
     getCamera: () => captureCamera(camera, controls),
     setCamera: state => {
       if (restoreCamera(camera, controls, state)) {
-        transition = null;
         requestRender();
       }
     },

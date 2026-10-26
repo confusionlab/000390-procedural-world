@@ -8,24 +8,21 @@
     <title>A quiet corner — Procedural World</title>
   </head>
   <body>
-    <main id="app">
-      <div id="scene" role="img" aria-label="Interactive painterly kitchen. Drag to orbit freely, right-drag or Shift-drag to pan, and scroll to zoom. On touch screens, use one finger to orbit and two fingers to pan or pinch to zoom. Reset restores the selected view."></div>
+    <main id="app" data-view="interior">
+      <div id="scene" role="img" aria-label="Interactive painterly kitchen. Drag to orbit freely, right-drag or Shift-drag to pan, and scroll to zoom. On touch screens, use one finger to orbit and two fingers to pan or pinch to zoom."></div>
 
       <div class="paint-toolbar">
-        <div class="paint-buttons">
-          <button type="button" id="paint-toggle" aria-pressed="true" title="Compare with the original render">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 12 7-9 3 2-8 8 M8 12c-4-2-2 5-6 5 5 2 8-1 7-4" /></svg>
-            <span>Painterly</span>
-          </button>
-          <button type="button" id="paint-settings" aria-label="Paint settings" aria-expanded="false" aria-controls="paint-panel" title="Paint settings">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h14 M3 14h14 M7 3v6 M13 11v6" /></svg>
-          </button>
-        </div>
+        <button type="button" id="paint-settings" aria-label="Paint settings" aria-expanded="false" aria-controls="paint-panel" title="Paint settings">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6h14 M3 14h14 M7 3v6 M13 11v6" /></svg>
+        </button>
         <div id="paint-panel" hidden>
           <div class="paint-save-bar">
             <button type="button" id="save-settings">Save settings</button>
             <p id="save-status" role="status" aria-live="polite">Save to reopen with these settings.</p>
           </div>
+          <button type="button" id="paint-toggle" aria-pressed="true" title="Turn the whole painterly treatment on or off">
+            <span>Painterly</span><span id="paint-state">On</span>
+          </button>
           <fieldset id="daylight-controls">
             <p class="paint-group-title">Sunlight</p>
             <label for="sun-rotation">Sun rotation <span><output for="sun-rotation">0</output>°</span>
@@ -142,25 +139,6 @@
         </div>
       </div>
 
-      <nav class="view-controls" aria-label="Scene controls">
-        <div class="view-switch" aria-label="Camera views">
-          <button type="button" data-view="interior" class="active" aria-pressed="true" title="Inside view">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 17V5l7-3 7 3v12H3Z M10 2v15 M12 7h3v5h-3z" /></svg>
-            <span>Inside</span>
-          </button>
-          <button type="button" data-view="perspective" aria-pressed="false" title="Perspective view">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m10 2 7 4v8l-7 4-7-4V6l7-4Z M3 6l7 4 7-4 M10 10v8" /></svg>
-            <span>Perspective</span>
-          </button>
-          <button type="button" data-view="top" aria-pressed="false" title="Top view">
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 3h14v14H3z M3 8h9v9 M12 3v5h5" /></svg>
-            <span>Top view</span>
-          </button>
-        </div>
-        <button type="button" id="reset-view" class="icon-button" aria-label="Reset view" title="Reset view">
-          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 7a6.5 6.5 0 1 1-.3 5 M4 3v4h4" /></svg>
-        </button>
-      </nav>
 
       <div id="scene-error" role="alert" hidden>Unable to start the 3D view. Please use a browser with WebGL enabled.</div>
     </main>
