@@ -6,6 +6,7 @@ import { PainterlyRenderer } from './PainterlyRenderer.js';
 import { createRoomShell, addWindowDaylight } from './roomShell.js';
 import { createKitchenProps } from './kitchenProps.js';
 import { setupSavedSettings } from './savedSettings.js';
+import { captureCamera, restoreCamera } from './cameraSettings.js';
 import './style.css';
 
 const host = document.querySelector('#scene');
@@ -372,6 +373,7 @@ function createWorld() {
       controls.target.copy(preset.target);
       camera.fov = preset.fov;
       camera.updateProjectionMatrix();
+      controls.update();
     }
     document.querySelectorAll('[data-view]').forEach(button => {
       const active = button.dataset.view === view;
@@ -497,20 +499,31 @@ function createWorld() {
   });
   updateLayerControls();
 
-  let lastNarrow = null;
+  let cameraInitialized = false;
   function resize() {
     const { clientWidth: width, clientHeight: height } = host;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height);
     painter.setSize(width, height);
-    const narrow = width / height < 0.9;
-    if (lastNarrow !== narrow) setView(selectedView, false);
-    lastNarrow = narrow;
+    if (!cameraInitialized) {
+      setView(selectedView, false);
+      cameraInitialized = true;
+    }
     requestRender();
   }
   new ResizeObserver(resize).observe(host);
   resize();
-  setupSavedSettings(painter, { getView: () => selectedView, setView });
+  setupSavedSettings(painter, {
+    getView: () => selectedView, setView,
+    getCamera: () => captureCamera(camera, controls),
+    setCamera: state => {
+      if (restoreCamera(camera, controls, state)) {
+        transition = null;
+        requestRender();
+      }
+    },
+    onCameraChange: callback => controls.addEventListener('change', callback),
+  });
   host.dataset.ready = 'true';
 }

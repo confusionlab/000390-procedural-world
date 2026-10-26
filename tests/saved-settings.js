@@ -22,6 +22,19 @@ function change(doc, selector, value, type = 'input') {
   else input.value = value;
   input.dispatchEvent(new frame.contentWindow.Event(type, { bubbles: true }));
 }
+function moveCamera(doc) {
+  const canvas=doc.querySelector('#scene canvas');
+  const capture=canvas.setPointerCapture,release=canvas.releasePointerCapture;
+  canvas.setPointerCapture=()=>{};canvas.releasePointerCapture=()=>{};
+  try {
+    for(const [type,x,y,buttons] of [['pointerdown',400,300,2],['pointermove',520,340,2],['pointerup',520,340,0]]) {
+      canvas.dispatchEvent(new frame.contentWindow.PointerEvent(type,{pointerId:79,pointerType:'mouse',button:2,buttons,clientX:x,clientY:y,bubbles:true}));
+    }
+    canvas.dispatchEvent(new frame.contentWindow.WheelEvent('wheel',{deltaY:-140,bubbles:true,cancelable:true}));
+  } finally {canvas.setPointerCapture=capture;canvas.releasePointerCapture=release;}
+}
+const sameCamera=(a,b)=>['position','target','up'].every(key=>a[key].every((v,i)=>Math.abs(v-b[key][i])<1e-6))
+  && Math.abs(a.fov-b.fov)<1e-6 && Math.abs(a.zoom-b.zoom)<1e-6;
 try {
   localStorage.removeItem(key);
   let doc = await open();
@@ -49,8 +62,12 @@ try {
   });
   change(doc, '#layer-preview', 'highlight', 'change');
   doc.querySelector('[data-view="top"]').click();
+  moveCamera(doc);
   doc.querySelector('#save-settings').click();
   const saved = localStorage.getItem(key);
+  const savedCamera=JSON.parse(saved).camera;
+  assert(savedCamera.position.length===3&&savedCamera.target.length===3, 'Saving captures camera position and panning target');
+  assert(Math.abs(savedCamera.target[0]+0.35)>0.01, 'Saved framing includes a pan beyond the selected preset');
   assert(JSON.parse(saved).layers.occlusion.opacity === 0.21, 'Saving includes inactive layer settings');
   change(doc, '#brush-size', 0.5);
   assert(doc.querySelector('#save-status').textContent === 'Unsaved changes.', 'Edits report unsaved changes');
@@ -61,6 +78,8 @@ try {
   assert(doc.querySelector('output[for="bevel-contrast"]').value === '0.45', 'Restored output labels match controls');
   assert(doc.querySelector('#patch-width').value === '3.5' && !doc.querySelector('#patch-enabled').checked, 'Reopening restores pigment patches');
   assert(doc.querySelector('#app').dataset.view === 'top', 'Reopening restores selected camera view');
+  doc.querySelector('#save-settings').click();
+  assert(sameCamera(savedCamera,JSON.parse(localStorage.getItem(key)).camera), 'Reopening restores exact panned and zoomed camera framing');
   assert(doc.querySelector('#layer-preview').value === 'highlight' && doc.querySelector('#app').classList.contains('layer-isolated'), 'Reopening restores layer preview');
   layers.forEach((name, i) => {
     change(doc, '#lighting-layer', name, 'change');
