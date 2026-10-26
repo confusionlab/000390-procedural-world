@@ -98,7 +98,7 @@ export function createRoomShell(m) {
   return { group, ceiling, panes };
 }
 
-export function addWindowDaylight(scene) {
+export function addWindowDaylight(scene, renderer) {
   // Low ambient is an inexpensive approximation of bounced room light. Both
   // directional sources are outside and shadowed by the actual room envelope.
   const ambient = new THREE.HemisphereLight('#dce9f2', '#9c8060', 0.65);
@@ -122,5 +122,20 @@ export function addWindowDaylight(scene) {
   const sky = source('#b3d4f5', 1.15, [-2, 5, -8], 2048);
   sky.name = 'Soft window skylight';
   sky.shadow.radius = 5;
-  return { sun, sky, ambient };
+  const settings = { rotation: 0, strength: sun.intensity };
+  const originalOffset = sun.position.clone().sub(sun.target.position);
+  const up = new THREE.Vector3(0, 1, 0);
+  function setOptions(options) {
+    if (Number.isFinite(options.rotation)) settings.rotation = THREE.MathUtils.clamp(options.rotation, -180, 180);
+    if (Number.isFinite(options.strength)) settings.strength = THREE.MathUtils.clamp(options.strength, 0, 15);
+    // A directional light aims at its target; rotating Object3D alone does not
+    // change its rays. Orbit the original offset without changing sun height.
+    sun.position.copy(originalOffset).applyAxisAngle(up, THREE.MathUtils.degToRad(settings.rotation)).add(sun.target.position);
+    sun.intensity = settings.strength;
+    // The painter freezes shadow maps between scene edits. Refresh once, then
+    // its measurement passes reuse the updated map for the new direction.
+    sun.shadow.needsUpdate = true;
+    if (renderer) renderer.shadowMap.needsUpdate = true;
+  }
+  return { sun, sky, ambient, settings, setOptions };
 }

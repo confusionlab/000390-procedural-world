@@ -28,6 +28,8 @@ try {
   change(doc, '#paint-steps', 6);
   change(doc, '#brush-size', 1.7);
   change(doc, '#bevel-contrast', 0.45);
+  change(doc, '#sun-rotation', 35);
+  change(doc, '#sun-strength', 4.2);
   change(doc, '#patch-width', 3.5);
   change(doc, '#patch-edge', 0.3);
   change(doc, '#patch-enabled', false, 'change');
@@ -52,6 +54,7 @@ try {
   assert(localStorage.getItem(key) === saved, 'Unsaved edits preserve the saved configuration');
   doc = await open();
   assert(doc.querySelector('#brush-size').value === '1.7', 'Reopening restores saved base settings');
+  assert(doc.querySelector('#sun-rotation').value === '35' && doc.querySelector('#sun-strength').value === '4.2', 'Reopening restores sunlight direction and strength');
   assert(doc.querySelector('output[for="bevel-contrast"]').value === '0.45', 'Restored output labels match controls');
   assert(doc.querySelector('#patch-width').value === '3.5' && !doc.querySelector('#patch-enabled').checked, 'Reopening restores pigment patches');
   assert(doc.querySelector('#app').dataset.view === 'top', 'Reopening restores selected camera view');
@@ -66,6 +69,7 @@ try {
   doc.querySelector('#save-settings').click();
   doc = await open();
   assert(doc.querySelector('#paint-toggle').textContent.trim() === 'Original' && doc.querySelector('#paint-controls').disabled, 'Original mode survives reopening');
+  assert(!doc.querySelector('#daylight-controls').disabled, 'Sunlight controls remain available in Original mode');
   const storageDescriptor = Object.getOwnPropertyDescriptor(frame.contentWindow, 'localStorage');
   Object.defineProperty(frame.contentWindow, 'localStorage', {
     configurable: true,

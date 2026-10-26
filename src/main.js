@@ -315,7 +315,7 @@ function createWorld() {
   ground.userData.paintGround = true;
   scene.add(ground);
 
-  addWindowDaylight(scene);
+  const daylight = addWindowDaylight(scene, renderer);
 
   const painter = new PainterlyRenderer(renderer, scene, { paintScale: 0.75, maxPaintSize: 960 });
 
@@ -440,6 +440,14 @@ function createWorld() {
   document.querySelectorAll('[data-paint-option]').forEach(input => {
     input.addEventListener('input', () => {
       painter.setOptions({ [input.dataset.paintOption]: Number(input.value) });
+      input.parentElement.querySelector('output').value = input.value;
+      requestRender();
+    });
+  });
+
+  document.querySelectorAll('[data-daylight-option]').forEach(input => {
+    input.addEventListener('input', () => {
+      daylight.setOptions({ [input.dataset.daylightOption]: Number(input.value) });
       input.parentElement.querySelector('output').value = input.value;
       requestRender();
     });

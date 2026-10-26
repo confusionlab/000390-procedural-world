@@ -9,6 +9,7 @@ export function setupSavedSettings(painter, { getView, setView }) {
   const paintToggle = document.querySelector('#paint-toggle');
   const patchEnabled = document.querySelector('#patch-enabled');
   const baseInputs = [...panel.querySelectorAll('[data-paint-option]')];
+  const daylightInputs = [...panel.querySelectorAll('[data-daylight-option]')];
   const patchInputs = [...panel.querySelectorAll('[data-patch-option]')];
   const layerInputs = [...panel.querySelectorAll('[data-layer-option], [data-highlight-option]')];
   const layerNames = [...layerSelect.options].map(option => option.value);
@@ -22,6 +23,7 @@ export function setupSavedSettings(painter, { getView, setView }) {
       version: 1,
       enabled: painter.enabled,
       base: readInputs(baseInputs, input => input.dataset.paintOption),
+      daylight: readInputs(daylightInputs, input => input.dataset.daylightOption),
       patches: { ...readInputs(patchInputs, input => input.dataset.patchOption), enabled: patchEnabled.checked },
       layers: Object.fromEntries(layerNames.map(name => [name, { ...painter.getLayer(name).settings }])),
       selectedLayer: layerSelect.value,
@@ -46,6 +48,7 @@ export function setupSavedSettings(painter, { getView, setView }) {
       const saved = JSON.parse(raw);
       if (saved?.version !== 1) throw new Error('Unsupported settings version');
       restoreInputs(baseInputs, saved.base, input => input.dataset.paintOption);
+      restoreInputs(daylightInputs, saved.daylight, input => input.dataset.daylightOption);
       restoreInputs(patchInputs, saved.patches, input => input.dataset.patchOption);
       if (typeof saved.patches?.enabled === 'boolean') {
         patchEnabled.checked = saved.patches.enabled;

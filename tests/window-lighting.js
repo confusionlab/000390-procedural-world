@@ -19,7 +19,8 @@ floor.rotation.x = -Math.PI / 2;
 floor.position.set(-0.5, 0, 0.1);
 floor.receiveShadow = true;
 scene.add(floor);
-const { sun, sky } = addWindowDaylight(scene);
+const daylight = addWindowDaylight(scene, renderer);
+const { sun, sky } = daylight;
 // Smaller maps keep the checks lightweight; the scene, ray directions, and
 // shadow-casting materials are the same as the kitchen's production lighting.
 sun.shadow.mapSize.set(1024, 1024);
@@ -74,13 +75,38 @@ try {
   const noGlass = sample(patch);
   assert(open.every((value, i) => Math.abs(value - noGlass[i]) <= 1), 'The clear panes changed the sun reaching the floor');
 
+  const read = () => {
+    const pixels = new Uint8Array(size * size * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+    return pixels;
+  };
+  const beforeRotation = read(), originalPosition = sun.position.clone();
+  const originalSkyPosition = sky.position.clone(), originalSkyStrength = sky.intensity;
+  // Match production's frozen shadow maps: a control edit must invalidate them.
+  renderer.shadowMap.autoUpdate = false;
+  daylight.setOptions({ rotation: 35 });
+  assert(renderer.shadowMap.needsUpdate, 'Sun rotation did not invalidate cached shadow maps');
+  render();
+  const afterRotation = read();
+  const rotatedPixels = beforeRotation.reduce((n, value, i) => n + (i % 4 < 3 && Math.abs(value - afterRotation[i]) > 5 ? 1 : 0), 0);
+  assert(rotatedPixels > 100, 'Sun rotation did not move the window lighting');
+  assert(sun.position.y === originalPosition.y, 'Horizontal rotation changed sun height');
+  daylight.setOptions({ rotation: 0, strength: 0 });
+  render();
+  const sunOff = sample(patch);
+  assert(brightness(open) > brightness(sunOff) * 3, 'Sun strength zero did not remove direct sunlight');
+  assert(sky.position.equals(originalSkyPosition) && sky.intensity === originalSkyStrength, 'Sun controls changed the separate skylight');
+  daylight.setOptions({ strength: 7.5 });
+  assert(sun.position.distanceTo(originalPosition) < 1e-10, 'Zero rotation did not recover the original sun direction');
+
   const insideRay = new THREE.Raycaster(new THREE.Vector3(-0.5, 1.5, 0.1), new THREE.Vector3(0, 1, 0));
   const outsideRay = new THREE.Raycaster(new THREE.Vector3(-0.5, 5, 0.1), new THREE.Vector3(0, -1, 0));
   assert(insideRay.intersectObject(shell.ceiling).length > 0, 'The ceiling cannot be seen from inside');
   assert(outsideRay.intersectObject(shell.ceiling).length === 0, 'The ceiling hides the overhead cutaway');
 
   const results = { openWindow: open, coveredWindow: closed, ceilingOn: roofOn, ceilingOff: roofOff,
-    clearGlass: noGlass, ceilingVisibleInside: true, cutawayVisibleAbove: true };
+    clearGlass: noGlass, rotatedPixels, sunOff, skylightUnchanged: true,
+    ceilingVisibleInside: true, cutawayVisibleAbove: true };
   document.body.dataset.status = 'passed';
   document.querySelector('#results').textContent = `PASS\n${JSON.stringify(results, null, 2)}`;
   console.info('Window and ceiling lighting checks passed', results);

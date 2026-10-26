@@ -28,11 +28,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid #53674d; outline-offs
 #save-settings { width: 100%; padding: 9px 12px; border: 1px solid #4b5a44; border-radius: 5px; background: #4b5a44; color: #f4f3e9; font-size: 11px; }
 #save-settings:hover { background: #3c4a36; }
 #save-status { margin: 8px 0 0; font-size: 10px; line-height: 1.5; color: #777d72; }
-#paint-controls { border: 0; padding: 0; margin: 0; }
-#paint-controls label { display: grid; grid-template-columns: 1fr auto; gap: 9px; margin-top: 16px; font-size: 10px; }
-#paint-controls label:first-child { margin-top: 0; }
-#paint-controls output { color: #85877c; font-variant-numeric: tabular-nums; }
-#paint-controls input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #59664e; cursor: pointer; }
+#paint-controls, #daylight-controls { border: 0; padding: 0; margin: 0; }
+#daylight-controls { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid #b3b5a34d; }
+#paint-controls label, #daylight-controls label { display: grid; grid-template-columns: 1fr auto; gap: 9px; margin-top: 16px; font-size: 10px; }
+#paint-controls label:first-child, #daylight-controls label:first-child { margin-top: 0; }
+#paint-controls output, #daylight-controls output { color: #85877c; font-variant-numeric: tabular-nums; }
+#paint-controls input, #daylight-controls input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #59664e; cursor: pointer; }
 #paint-controls:disabled { opacity: .4; }
 .paint-group-title { margin: 0 0 15px; font-size: 8px; letter-spacing: 1.2px; text-transform: uppercase; color: #84877a; }
 .paint-divider { padding-top: 20px; margin-top: 20px; border-top: 1px solid #b3b5a34d; }

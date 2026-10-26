@@ -32,6 +32,15 @@
             <button type="button" id="save-settings">Save settings</button>
             <p id="save-status" role="status" aria-live="polite">Save to reopen with these settings.</p>
           </div>
+          <fieldset id="daylight-controls">
+            <p class="paint-group-title">Sunlight</p>
+            <label for="sun-rotation">Sun rotation <span><output for="sun-rotation">0</output>°</span>
+              <input id="sun-rotation" data-daylight-option="rotation" type="range" min="-180" max="180" step="1" value="0" />
+            </label>
+            <label for="sun-strength">Sun strength <output for="sun-strength">7.5</output>
+              <input id="sun-strength" data-daylight-option="strength" type="range" min="0" max="15" step="0.1" value="7.5" />
+            </label>
+          </fieldset>
           <fieldset id="paint-controls">
             <p class="paint-group-title">Base paint</p>
             <label for="paint-steps">Value steps <output for="paint-steps">4</output>
