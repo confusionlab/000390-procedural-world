@@ -477,6 +477,10 @@ function createWorld() {
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-spread-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#block-size-row').hidden = layerSelect.value === 'highlight';
+    document.querySelector('#stamp-length-row').hidden = layerSelect.value === 'highlight';
+    document.querySelector('#stamp-width-row').hidden = layerSelect.value === 'highlight';
+    document.querySelector('#stamp-length-variation-row').hidden = layerSelect.value === 'highlight';
+    document.querySelector('#stamp-width-variation-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#stroke-blend-row').hidden = layerSelect.value === 'highlight';
     document.querySelector('#shadow-edge-width-row').hidden = layerSelect.value !== 'castShadow';
     document.querySelector('#shadow-edge-strength-row').hidden = layerSelect.value !== 'castShadow';

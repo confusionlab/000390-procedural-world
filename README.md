@@ -29,6 +29,14 @@ Disabled/zero-opacity overlays are cleared once and skip their brush shader. Hig
 
 `/tests/paint-performance.html` checks softened coarse diagonals, no color overshoot or changed flat interiors, bounded paint sizes, CSS brush coordinates, skipped inactive transport, and correct enable/disable behavior. It measures buffer work, not phone FPS.
 
+## Shadow stamp shape and variation
+
+Under **Lighting strokes**, the shadow layers have independent **Stroke length** (16–300 CSS pixels) and **Stroke width** (8–240 CSS pixels). These set the dimensions of each brush stamp separately from the block guide. **Length variation** and **Width variation** each range from 0–100% and specify a seeded ± percentage around the corresponding base size. A base length of 200 with 20% variation yields approximately 160–240; zero gives identical dimensions. Defaults are ±20% length and ±15% width. Random values remain stable while the view is still. Extremely small randomized dimensions have a two-pixel floor.
+
+The shadow shader uses a dedicated atlas of four flat-brush masks inspired by the supplied reference: solid loaded bodies, slightly uneven sides, chipped ends, and dry breakup concentrated at the tips. The masks are generated once, retain their own pigment variation, and are selected per stroke. Base-pigment, highlight and cast-edge stamps retain their existing textures. AO is still measured separately, and the restored overlap/block shading remains the basis of the effect. No model UVs or 3D brush geometry are involved.
+
+API options are `stampLength`, `stampWidth`, `stampLengthVariation`, and `stampWidthVariation` on `setLayerOptions`. The stamp-neighbor query expands to cover the maximum randomized dimensions, with a bounded search and early rejection to avoid clipping long strokes. `/tests/shadow-stamps.html` checks parameter effects, deterministic variation at the slider limits, solid interiors/dry tips, and separation from the physical AO and other paint layers; it also previews the actual shader atlas.
+
 ## Reconstructing mask contours
 
 `src/ContourResolve.js` removes staircase kinks inside the paint pipeline at the existing coarse resolution. A structure tensor estimates the local coverage contour, then samples along its tangent. Flat interiors stay unchanged. Packed pigment masks are resolved after morphological rounding and before the bristle coat; each channel remains an independent membership field, never a blended numeric pigment ID. Opposing-edge detection protects thin trim strips from being erased or broken.

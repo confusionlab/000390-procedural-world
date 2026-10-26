@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { createBrushAtlas, createStrokeStamp } from './brushAtlas.js';
+import { createBrushAtlas, createStrokeStamp, createShadowBrushStamp } from './brushAtlas.js';
 import { screenVertex, pigmentFragment, lightingLayerFragment, lightingCompositeFragment, softPresentationFragment } from './paintShaders.js';
 import { LightingBuffers } from './LightingBuffers.js';
 import { PigmentPatches } from './PigmentPatches.js';
@@ -10,9 +10,9 @@ import { BevelValues } from './BevelValues.js';
 import { ContourResolve } from './ContourResolve.js';
 
 export const LIGHTING_LAYER_DEFAULTS = {
-  occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3 },
-  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1 },
-  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1 },
+  occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3, stampLength: 192, stampWidth: 144, stampLengthVariation: 20, stampWidthVariation: 15 },
+  castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1, stampLength: 134, stampWidth: 100, stampLengthVariation: 20, stampWidthVariation: 15 },
+  tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1, stampLength: 154, stampWidth: 116, stampLengthVariation: 20, stampWidthVariation: 15 },
   highlight: { opacity: 0.75, brushSize: 1.2, spill: 0, tint: '#fff1d5', seed: 173, enabled: false, strokeWidth: 8, reflectionStrength: 1.8, matteStrength: 0.35, bounceStrength: 0.6 },
 };
 
@@ -24,6 +24,7 @@ export class PainterlyRenderer {
     this.enabled = true;
     this.brush = createBrushAtlas();
     this.strokeStamp = createStrokeStamp();
+    this.shadowStamp = createShadowBrushStamp();
     this.resolution = new THREE.Vector2(1, 1);
     this.beauty = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
     this.albedo = new THREE.WebGLRenderTarget(1, 1, { samples: 2 });
@@ -103,6 +104,11 @@ export class PainterlyRenderer {
         tGeometry: { value: this.lighting.geometry.texture },
         tDepth: { value: this.lighting.geometry.depthTexture },
         tStrokeStamp: { value: this.strokeStamp },
+        tShadowStamp: { value: this.shadowStamp },
+        uStampLength: { value: settings.stampLength ?? 192 },
+        uStampWidth: { value: settings.stampWidth ?? 144 },
+        uStampLengthVariation: { value: settings.stampLengthVariation ?? 20 },
+        uStampWidthVariation: { value: settings.stampWidthVariation ?? 15 },
         uInverseProjection: this.lighting.spreadMaterial.uniforms.uInverseProjection,
         uBrushSize: { value: settings.brushSize },
         uOpacity: { value: settings.enabled ? settings.opacity : 0 },
@@ -212,7 +218,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], strokeWidth: [2, 20], reflectionStrength: [0, 3], bounceStrength: [0, 2], matteStrength: [0, 1.5] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], stampLength: [16, 300], stampWidth: [8, 240], stampLengthVariation: [0, 100], stampWidthVariation: [0, 100], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], strokeWidth: [2, 20], reflectionStrength: [0, 3], bounceStrength: [0, 2], matteStrength: [0, 1.5] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -224,6 +230,10 @@ export class PainterlyRenderer {
     layer.material.uniforms.uSpill.value = s.spill;
     layer.material.uniforms.uSeed.value = s.seed;
     layer.material.uniforms.uBlockSize.value = s.blockSize ?? 36;
+    layer.material.uniforms.uStampLength.value = s.stampLength ?? 192;
+    layer.material.uniforms.uStampWidth.value = s.stampWidth ?? 144;
+    layer.material.uniforms.uStampLengthVariation.value = s.stampLengthVariation ?? 20;
+    layer.material.uniforms.uStampWidthVariation.value = s.stampWidthVariation ?? 15;
     layer.material.uniforms.uStrokeBlend.value = s.strokeBlend ?? 1;
     layer.material.uniforms.uTextureStrength.value = s.textureStrength ?? 1;
     layer.material.uniforms.uEdgeWidth.value = s.edgeWidth ?? 0;
@@ -289,7 +299,10 @@ export class PainterlyRenderer {
       layer.cleared = false;
       // Specular/matte highlights retain their exact local visibility gate;
       // coverage reconstruction belongs to the broad shadow coats here.
-      const resolve = this.strokeContours.enabled && layer !== this.layers.highlight;
+      // Zero overlap is the hard-cell guide; reserve brush-edge reconstruction
+      // for the painted treatment so that guide stays directly inspectable.
+      const resolve = this.strokeContours.enabled && layer !== this.layers.highlight
+        && (layer.settings.strokeBlend ?? 1) > 0;
       layer.material.uniforms.uPremultipliedOutput.value = resolve;
       renderer.setRenderTarget(resolve ? this.rawStroke : layer.target);
       this.quad.material = layer.material;
@@ -326,6 +339,7 @@ export class PainterlyRenderer {
     this.patchedBase.dispose();
     this.brush.dispose();
     this.strokeStamp.dispose();
+    this.shadowStamp.dispose();
     this.quad.dispose();
   }
 }

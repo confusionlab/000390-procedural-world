@@ -103,6 +103,11 @@ export const lightingLayerFragment = /* glsl */ `
   uniform sampler2D tGeometry;
   uniform sampler2D tDepth;
   uniform sampler2D tStrokeStamp;
+  uniform sampler2D tShadowStamp;
+  uniform float uStampLength;
+  uniform float uStampWidth;
+  uniform float uStampLengthVariation;
+  uniform float uStampWidthVariation;
   uniform mat4 uInverseProjection;
   uniform vec2 uResolution;
   uniform float uBrushSize;
@@ -363,15 +368,27 @@ export const lightingLayerFragment = /* glsl */ `
       vec4 painted = vec4(0.0);
       float paintWeight = 0.0;
       if (uStrokeBlend > 0.0 && surface > 0.0) {
+        // Stroke dimensions are independent of the block guide. Keep the
+        // query bounded even for very long marks and small guide blocks.
+        float spacing = max(uBlockSize, max(uStampLength, uStampWidth) * 0.4);
+        vec2 stampGrid = floor(p / spacing);
+        vec2 maximumSize = vec2(uStampWidth, uStampLength)
+          * (1.0 + vec2(uStampWidthVariation, uStampLengthVariation) * 0.01);
+        float search = min(4.0, ceil(length(maximumSize) * 0.5 / spacing + 0.4));
         // Blend the pigment carried by overlapping loaded brushes. Normalize
         // their shared coverage so a flat shadow stays one calm color mass,
         // instead of becoming darker at every arbitrary stamp intersection.
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          vec2 id = grid + vec2(float(x), float(y));
-          vec2 site = blockSite(id);
+        for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) {
+          if (abs(float(x)) > search || abs(float(y)) > search) continue;
+          vec2 id = stampGrid + vec2(float(x), float(y));
+          vec2 jitter = vec2(hash(id + uSeed), hash(id + uSeed + 73.0));
+          vec2 site = (id + 0.5 + (jitter - 0.5) * 0.8) * spacing;
           vec2 delta = p - site;
-          float envelope = 1.0 - smoothstep(0.82, 1.05, length(delta) / uBlockSize);
-          if (envelope > 0.0) {
+          vec2 variation = (vec2(hash(id + uSeed + 213.0), hash(id + uSeed + 353.0)) * 2.0 - 1.0)
+            * vec2(uStampWidthVariation, uStampLengthVariation) * 0.01;
+          vec2 size = max(vec2(2.0), vec2(uStampWidth, uStampLength) * (1.0 + variation));
+          float bound = length(size) * 0.5;
+          if (dot(delta, delta) < bound * bound) {
             float random = hash(id + uSeed + 157.0);
             float angle = -0.16 + (random - 0.5) * 0.22;
             vec3 frame = contourFrame(site, receiverUv, uBlockSize * 0.45);
@@ -379,16 +396,19 @@ export const lightingLayerFragment = /* glsl */ `
             vec2 across = vec2(cos(angle), sin(angle));
             vec2 along = vec2(-across.y, across.x);
             vec2 local = vec2(dot(delta, across), dot(delta, along));
-            vec2 halfSize = uBlockSize * vec2(0.86 + random * 0.12, 1.16 + hash(id + 83.0) * 0.1);
-            vec2 stampUv = local / halfSize * 0.5 + 0.5;
+            vec2 stampUv = local / size + 0.5;
             if (hash(id + uSeed + 93.0) > 0.5) stampUv.x = 1.0 - stampUv.x;
-            float impression = texture2D(tStrokeStamp, stampUv).a * envelope;
+            if (any(lessThan(stampUv, vec2(0.0))) || any(greaterThan(stampUv, vec2(1.0)))) continue;
+            float variant = floor(hash(id + uSeed + 911.0) * 4.0);
+            // Atlas marks run vertically: length is tip-to-tip along Y.
+            vec4 stamp = texture2D(tShadowStamp, vec2((stampUv.x + variant) * 0.25, stampUv.y));
+            float impression = stamp.a;
             if (impression > 0.01) {
               // Keep the measured light shape dominant; stroke samples only
               // articulate its edge, rather than stamping patches over it.
               float block = mix(strongest, blockCoverage(site, receiverUv, strongest), 0.45);
               float dabAlpha = clamp(block * surface * uOpacity, 0.0, 1.0);
-              vec3 dabInk = pigment * uTint * (0.99 + random * 0.02);
+              vec3 dabInk = pigment * uTint * (0.99 + random * 0.02) * (0.9 + stamp.r * 0.16);
               painted += vec4(dabInk * dabAlpha, dabAlpha) * impression;
               paintWeight += impression;
             }

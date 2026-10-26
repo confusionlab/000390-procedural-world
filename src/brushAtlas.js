@@ -117,3 +117,62 @@ export function createStrokeStamp() {
   texture.name = 'Screen-space loaded flat-brush alpha';
   return texture;
 }
+
+// Dedicated flat-brush masks inspired by the supplied stroke sheet. The
+// loaded interiors stay solid; chipped ends and dry breakup live at the tips.
+// Four silhouettes share an atlas and are selected deterministically per mark.
+export function createShadowBrushStamp() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  let seed = 813;
+  const random = () => { seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483647; };
+  for (let variant = 0; variant < 4; variant++) {
+    ctx.save();
+    ctx.translate(variant * 256, 0);
+    ctx.beginPath();
+    ctx.moveTo(37, 57 + variant * 3);
+    ctx.lineTo(76, 56 + variant * 3);
+    ctx.lineTo(80, 43 + variant * 2);
+    ctx.bezierCurveTo(132, 47, 177, 49, 217, 57);
+    ctx.bezierCurveTo(221, 165, 213, 296, 219, 454);
+    ctx.lineTo(180, 454);
+    ctx.lineTo(177, 467 - variant * 2);
+    ctx.bezierCurveTo(125, 461, 77, 471, 35, 459);
+    ctx.bezierCurveTo(31, 348, 43, 193, 37, 57 + variant * 3);
+    ctx.closePath();
+    const pigment = ctx.createLinearGradient(0, 50, 0, 470);
+    pigment.addColorStop(0, '#9f9f9f'); pigment.addColorStop(0.5, '#969696'); pigment.addColorStop(1, '#aaaaaa');
+    ctx.fillStyle = pigment;
+    ctx.fill();
+    // Dry pigment breaks near a loaded brush's lift-off, not across its body.
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 2200; i++) {
+      const top = variant === 0 || variant === 2 || (variant === 3 && random() > 0.5);
+      const distance = random() * 90;
+      const strength = variant === 1 ? 0.3 : 0.8;
+      if (random() > (1 - distance / 90) ** 2 * strength) continue;
+      const x = 31 + random() * 192;
+      const y = top ? 43 + distance : 469 - distance;
+      ctx.fillStyle = `rgba(0,0,0,${0.3 + random() * 0.7})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 0.4 + random() * 1.2, 0.5 + random() * 2.0, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Tiny perimeter chips retain a firm silhouette without a blurred halo.
+    ctx.fillStyle = '#000';
+    for (let i = 0; i < 100; i++) {
+      const x = i % 2 ? 34 : 218;
+      const y = 65 + random() * 385;
+      ctx.beginPath(); ctx.arc(x + (random() - 0.5) * 6, y, 0.5 + random() * 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = NoColorSpace;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.name = 'Flat shadow brush atlas: pigment RGB / dry-brush silhouette alpha';
+  return texture;
+}
