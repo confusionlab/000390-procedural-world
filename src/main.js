@@ -462,6 +462,8 @@ function createWorld() {
     layerTint.value = settings.tint;
     document.querySelector('#highlight-threshold-row').hidden = layerSelect.value !== 'highlight';
     document.querySelector('#highlight-offset-row').hidden = layerSelect.value !== 'highlight';
+    document.querySelector('#highlight-offset-x-row').hidden = layerSelect.value !== 'highlight';
+    document.querySelector('#highlight-offset-y-row').hidden = layerSelect.value !== 'highlight';
     document.querySelector('label[for="layer-spill"]').hidden = layerSelect.value === 'highlight';
     document.querySelector('#ao-texture-row').hidden = layerSelect.value !== 'occlusion';
     document.querySelector('#ao-radius-row').hidden = layerSelect.value !== 'occlusion';

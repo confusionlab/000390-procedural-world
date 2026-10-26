@@ -112,12 +112,14 @@ The **Highlights** layer is an independent screen-space RGBA coat after AO and s
 
 **Highlight offset** (−24 to +24 CSS pixels, default 0) changes those regions in screen space: positive expands, negative contracts. A bounded two-pass Euclidean distance transform produces round offsets rather than square dilation or scattered brush stamps. This runs only for an active highlight layer with a nonzero offset. Grain is applied afterward, so it cannot affect the offset shape. Expansion may intentionally overpaint dark pixels or extend past a surface silhouette; contraction can remove small islands and narrow ribbons. Zero bypasses both passes and restores the original threshold mask exactly. The offset uses CSS pixels independently of the paint resolution and is included in Save settings.
 
+**Highlight X offset** and **Highlight Y offset** translate the entire highlight coat in CSS pixels (−100 to +100, default 0). Positive X moves right; positive Y moves down. Translation follows expansion/contraction, and carries the pigment grain with the mask. Pixels shifted beyond the screen are clipped, not repeated at the border. Both offsets are included in Save settings.
+
 Each island is painted with solid off-white pigment (default `#fff4dc`), independently of the material underneath. **Stroke color** changes that pigment, **Stroke grain** (0–2) changes its interior texture, and **Brush size** changes the screen-space grain scale. The continuous grain field uses the same multiscale pigment generator as the shadow strokes, without their stamp silhouettes. It is evaluated in screen coordinates and never changes the threshold mask, cuts holes, or merges/splits islands. Grain 0 gives perfectly flat color. **Opacity** controls the whole coat. Stamp length, width, and variation controls are hidden for highlights because the threshold regions now determine their shapes.
 
 ```js
 painter.setLayerOptions('highlight', {
   enabled: true, threshold: 0.15, opacity: 1, tint: '#fff4dc',
-  stampGrain: 1, brushSize: 1, offset: 0,
+  stampGrain: 1, brushSize: 1, offset: 0, offsetX: 0, offsetY: 0,
 });
 ```
 

@@ -57,6 +57,8 @@ try {
     if (name === 'highlight') {
       change(doc, '#highlight-threshold', 0.72);
       change(doc, '#highlight-offset', -3.5);
+      change(doc, '#highlight-offset-x', 12.5);
+      change(doc, '#highlight-offset-y', -8);
     }
     else change(doc, '#stamp-length', 100 + i * 20);
   });
@@ -87,6 +89,7 @@ try {
     assert(doc.querySelector('#layer-tint').value === colors[i] && doc.querySelector('#layer-enabled').checked === (i % 2 === 1), `${name} color and visibility survive reopening`);
   });
   assert(doc.querySelector('#highlight-threshold').value === '0.72' && doc.querySelector('#highlight-offset').value === '-3.5', 'Highlight threshold and signed offset survive reopening');
+  assert(doc.querySelector('#highlight-offset-x').value === '12.5' && doc.querySelector('#highlight-offset-y').value === '-8', 'Highlight X and Y offsets survive reopening');
   doc.querySelector('#paint-toggle').click();
   doc.querySelector('#save-settings').click();
   doc = await open();

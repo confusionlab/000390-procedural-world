@@ -49,7 +49,17 @@ try {
   assert(alphaAt(expanded,61,16)>200&&alphaAt(expanded,61,8)===0,'Expansion uses square corners instead of a round pixel-distance offset');
   assert(alphaAt(contracted,66,60)===0,'Negative offset does not inset the highlight boundary');
   assert(alphaAt(contracted,20,50)===0,'Shrinking does not remove a ribbon narrower than the offset');
-  const reset=paint({offset:0});
+  for(const [offsetX,offsetY,offset,source] of [[6,-5,0,flat],[-6,5,4,expanded]]) {
+    const shifted=paint({offsetX,offsetY,offset});
+    let shiftError=0;
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++) {
+      const sx=x-offsetX,sy=y+offsetY;
+      const expected=sx>=0&&sx<size&&sy>=0&&sy<size?source[(sy*size+sx)*4+3]:0;
+      shiftError=Math.max(shiftError,Math.abs(shifted[(y*size+x)*4+3]-expected));
+    }
+    assert(shiftError<=1,'Screen-space X/Y shift changes the mask or repeats pixels at the viewport edge');
+  }
+  const reset=paint({offset:0,offsetX:0,offsetY:0});
   assert(reset.every((v,i)=>v===flat[i]),'Zero offset does not recover the original island mask');
   let missingIslandPixels=0;
   for(let y=14;y<size-2;y++)for(let x=2;x<size-2;x++)if(island(x,y)&&island(x-1,y)&&island(x+1,y)&&island(x,y-1)&&island(x,y+1)&&flat[(y*size+x)*4+3]<250)missingIslandPixels++;
@@ -71,13 +81,13 @@ try {
   const cssBoundaries=[];
   for(const scale of [1,0.5]) {
     painter.paintScale=scale;painter.setSize(size,size);
-    const pixels=paint({enabled:true,offset:4,threshold:0.65});
+    const pixels=paint({enabled:true,offset:4,offsetX:6,offsetY:0,threshold:0.65});
     const width=layer.target.width,height=layer.target.height,y=Math.floor(16*height/size);
     let first=-1;
     for(let x=Math.floor(48*width/size);x<width;x++)if(pixels[(y*width+x)*4+3]>200){first=(x+0.5)*size/width;break;}
     cssBoundaries.push(first);
   }
-  assert(cssBoundaries.every(x=>x>0)&&Math.abs(cssBoundaries[0]-cssBoundaries[1])<=2,'Highlight offset changes size with paint resolution');
+  assert(cssBoundaries.every(x=>Math.abs(x-67.5)<2)&&Math.abs(cssBoundaries[0]-cssBoundaries[1])<=2,'Highlight offset changes size with paint resolution');
   assert(errors.length===0,`Shader compilation failed: ${errors.join('; ')}`);
   document.body.dataset.status='passed';document.querySelector('#results').textContent=`PASS\n${JSON.stringify({painted,solid,expanded:count(expanded),contracted:count(contracted),missingIslandPixels,solidFraction:solid/painted,leaked,colorError,grainChange,cssBoundaries,thresholdControllable:true,stable:true,separateLayers:true},null,2)}`;
 } catch(error) {document.body.dataset.status='failed';document.querySelector('#results').textContent=`FAIL: ${error.message}`;console.error(error);}

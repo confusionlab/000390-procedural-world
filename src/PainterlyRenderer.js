@@ -13,7 +13,7 @@ export const LIGHTING_LAYER_DEFAULTS = {
   occlusion: { opacity: 0.81, brushSize: 2.25, spill: 1.5, tint: '#586579', seed: 19, enabled: true, radius: 1.15, spread: 44, blockSize: 80, strokeBlend: 1, textureStrength: 3.3, stampLength: 192, stampWidth: 144, stampLengthVariation: 20, stampWidthVariation: 15, stampGrain: 1 },
   castShadow: { opacity: 0.32, brushSize: 1.35, spill: 1.8, tint: '#798493', seed: 53, enabled: true, blockSize: 56, strokeBlend: 1, edgeWidth: 8, edgeStrength: 1, stampLength: 134, stampWidth: 100, stampLengthVariation: 20, stampWidthVariation: 15, stampGrain: 1 },
   tonalShadow: { opacity: 0.2, brushSize: 1.1, spill: 1.8, tint: '#a8b9cc', seed: 97, enabled: true, blockSize: 64, strokeBlend: 1, stampLength: 154, stampWidth: 116, stampLengthVariation: 20, stampWidthVariation: 15, stampGrain: 1 },
-  highlight: { opacity: 1, brushSize: 1, spill: 0, tint: '#fff4dc', seed: 173, enabled: true, threshold: 0.15, offset: 0, stampGrain: 1 },
+  highlight: { opacity: 1, brushSize: 1, spill: 0, tint: '#fff4dc', seed: 173, enabled: true, threshold: 0.15, offset: 0, offsetX: 0, offsetY: 0, stampGrain: 1 },
 };
 
 export class PainterlyRenderer {
@@ -117,6 +117,8 @@ export class PainterlyRenderer {
         uPremultipliedOutput: { value: false },
         uThreshold: { value: settings.threshold ?? 0.15 },
         uOffset: { value: settings.offset ?? 0 },
+        uOffsetX: { value: settings.offsetX ?? 0 },
+        uOffsetY: { value: settings.offsetY ?? 0 },
         tOffsetMask: { value: this.highlightOffset.target.texture },
         uTint: { value: new THREE.Color(settings.tint).convertLinearToSRGB() },
       });
@@ -195,7 +197,7 @@ export class PainterlyRenderer {
 
   setLayerOptions(name, options) {
     const layer = this.getLayer(name);
-    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], stampLength: [16, 300], stampWidth: [8, 240], stampLengthVariation: [0, 100], stampWidthVariation: [0, 100], stampGrain: [0, 2], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], threshold: [0, 1], offset: [-24, 24] };
+    const limits = { opacity: [0, 1], brushSize: [0.4, 3], spill: [0, 4], seed: [0, 10000], radius: [0.1, 2.5], spread: [0, 96], blockSize: [12, 96], stampLength: [16, 300], stampWidth: [8, 240], stampLengthVariation: [0, 100], stampWidthVariation: [0, 100], stampGrain: [0, 2], strokeBlend: [0, 1], edgeWidth: [0, 16], edgeStrength: [0, 1], textureStrength: [0, 4], threshold: [0, 1], offset: [-24, 24], offsetX: [-100, 100], offsetY: [-100, 100] };
     for (const [key, value] of Object.entries(options)) {
       if (key in limits && Number.isFinite(value)) layer.settings[key] = THREE.MathUtils.clamp(value, ...limits[key]);
       if (key === 'enabled') layer.settings.enabled = Boolean(value);
@@ -218,6 +220,8 @@ export class PainterlyRenderer {
     layer.material.uniforms.uEdgeStrength.value = s.edgeStrength ?? 0;
     layer.material.uniforms.uThreshold.value = s.threshold ?? 0.15;
     layer.material.uniforms.uOffset.value = s.offset ?? 0;
+    layer.material.uniforms.uOffsetX.value = s.offsetX ?? 0;
+    layer.material.uniforms.uOffsetY.value = s.offsetY ?? 0;
     layer.material.uniforms.uTint.value.set(s.tint).convertLinearToSRGB();
     if (name === 'occlusion') this.lighting.setOcclusionOptions(s.radius, s.spread);
   }
