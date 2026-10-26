@@ -11,11 +11,6 @@
     <main id="app">
       <div id="scene" role="img" aria-label="Interactive painterly kitchen. Drag to orbit freely, right-drag or Shift-drag to pan, and scroll to zoom. On touch screens, use one finger to orbit and two fingers to pan or pinch to zoom. Reset restores the selected view."></div>
 
-      <header class="page-header">
-        <a class="wordmark" href="./" aria-label="Procedural World home"><span class="brand-symbol" aria-hidden="true">pw.</span> PROCEDURAL WORLD</a>
-        <span class="edition">SPATIAL STUDY / 001</span>
-      </header>
-
       <div class="paint-toolbar">
         <div class="paint-buttons">
           <button type="button" id="paint-toggle" aria-pressed="true" title="Compare with the original render">
@@ -27,7 +22,6 @@
           </button>
         </div>
         <div id="paint-panel" hidden>
-          <p class="paint-panel-title">The paint treatment</p>
           <div class="paint-save-bar">
             <button type="button" id="save-settings">Save settings</button>
             <p id="save-status" role="status" aria-live="polite">Save to reopen with these settings.</p>
@@ -148,12 +142,6 @@
         </div>
       </div>
 
-      <section class="caption" aria-labelledby="scene-title">
-        <p class="eyebrow"><span></span> A STUDY IN EVERYDAY SPACES</p>
-        <h1 id="scene-title">A quiet corner.</h1>
-        <p class="description">Simple shapes. A little afternoon light.</p>
-      </section>
-
       <nav class="view-controls" aria-label="Scene controls">
         <div class="view-switch" aria-label="Camera views">
           <button type="button" data-view="interior" class="active" aria-pressed="true" title="Inside view">
@@ -174,10 +162,6 @@
         </button>
       </nav>
 
-      <footer class="page-footer">
-        <span class="interaction-hint" title="Touch: one finger to orbit; two fingers to pan and pinch to zoom"><svg viewBox="0 0 16 20" fill="none" aria-hidden="true"><rect x="3" y="1" width="10" height="16" rx="5" /><path d="M8 4v4" /></svg> DRAG TO ORBIT <span class="hint-divider">/</span> SHIFT + DRAG TO PAN <span class="hint-divider">/</span> SCROLL TO ZOOM</span>
-        <span class="scene-note">BUILT FROM SIMPLE GEOMETRY <span class="note-dot">·</span> THREE.JS</span>
-      </footer>
       <div id="scene-error" role="alert" hidden>Unable to start the 3D view. Please use a browser with WebGL enabled.</div>
     </main>
     <script type="module" src="/src/main.js"></script>
