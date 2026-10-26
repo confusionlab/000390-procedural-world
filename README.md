@@ -12,7 +12,7 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3900. The **Inside** view starts at eye level beneath the ceiling. Drag to look around and scroll or pinch to zoom. **Perspective** and **Top view** show the room as a cutaway; **Reset** restores the selected view.
+Open http://localhost:3900. The **Inside** view starts at eye level beneath the ceiling. Drag to orbit freely, right-drag or Shift-drag to pan in screen space, and scroll to zoom. On touch screens, one finger orbits; two fingers pan and pinch to zoom. Camera movement is no longer restricted to the room or the selected preset's viewing angles. **Perspective** and **Top view** show the room as a cutaway; **Reset** restores the selected view.
 
 ```sh
 pnpm build     # Static production files in dist/

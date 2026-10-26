@@ -29,15 +29,14 @@ function createWorld() {
   renderer.toneMappingExposure = 1.22;
   host.append(renderer.domElement);
 
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 1000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.075;
-  controls.enablePan = false;
-  controls.minDistance = 6;
-  controls.maxDistance = 50;
-  controls.minPolarAngle = 0.02;
-  controls.maxPolarAngle = Math.PI / 2.25;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.minDistance = 0.15;
+  controls.maxDistance = 500;
   controls.target.set(-0.35, 0.8, 0);
 
   const room = new THREE.Group();
@@ -340,16 +339,6 @@ function createWorld() {
     };
   }
 
-  function constrainCamera() {
-    const inside = selectedView === 'interior';
-    controls.minDistance = inside ? 1 : 6;
-    controls.maxDistance = inside ? 4.5 : 50;
-    controls.minPolarAngle = inside ? 1.25 : 0.02;
-    controls.maxPolarAngle = inside ? 1.8 : Math.PI / 2.25;
-    controls.minAzimuthAngle = inside ? -0.7 : -Infinity;
-    controls.maxAzimuthAngle = inside ? 0.45 : Infinity;
-  }
-
   function render() {
     animationFrame = 0;
     if (transition) {
@@ -359,7 +348,7 @@ function createWorld() {
       controls.target.lerpVectors(transition.fromTarget, transition.toTarget, ease);
       camera.fov = THREE.MathUtils.lerp(transition.fromFov, transition.toFov, ease);
       camera.updateProjectionMatrix();
-      if (progress === 1) { transition = null; constrainCamera(); }
+      if (progress === 1) transition = null;
     }
     const moved = controls.update();
     painter.render(scene, camera);
@@ -375,14 +364,6 @@ function createWorld() {
     document.querySelector('#app').dataset.view = view;
     const preset = viewPreset(view);
     if (animate && !reducedMotion.matches) {
-      // Let the camera move between inside and outside before applying the
-      // interior bounds that keep orbiting away from the walls and ceiling.
-      controls.minDistance = 0.5;
-      controls.maxDistance = 50;
-      controls.minPolarAngle = 0.02;
-      controls.maxPolarAngle = 1.95;
-      controls.minAzimuthAngle = -Infinity;
-      controls.maxAzimuthAngle = Infinity;
       transition = { from: camera.position.clone(), to: preset.position, fromTarget: controls.target.clone(),
         toTarget: preset.target, fromFov: camera.fov, toFov: preset.fov, start: performance.now() };
     } else {
@@ -391,7 +372,6 @@ function createWorld() {
       controls.target.copy(preset.target);
       camera.fov = preset.fov;
       camera.updateProjectionMatrix();
-      constrainCamera();
     }
     document.querySelectorAll('[data-view]').forEach(button => {
       const active = button.dataset.view === view;
@@ -402,7 +382,7 @@ function createWorld() {
   }
 
   controls.addEventListener('change', requestRender);
-  controls.addEventListener('start', () => { transition = null; constrainCamera(); });
+  controls.addEventListener('start', () => { transition = null; });
   document.querySelectorAll('[data-view]').forEach(button => {
     button.addEventListener('click', () => setView(button.dataset.view));
   });
